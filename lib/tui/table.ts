@@ -1,57 +1,17 @@
-// Tabla con cabecera, columnas ajustadas al contenido, filas cebra, selección,
+// Tabla en el terminal, con cabecera, columnas ajustadas al contenido, filas cebra, selección,
 // scroll y orden por columna.
-import { fitWidth, visibleWidth, Align } from "../ansi"
+import { fitWidth, visibleWidth } from "../ansi"
 import { theme } from "../theme"
 import { Key } from "../keys"
-import { parseFloat, isNaN } from "estatic:number"
+import { TableProps } from "../props"
+import { sortedOrder, navigate, scrollInto } from "../logic"
 import { View } from "../core/view"
 import { control, useFocus, useSignal, useRef, useEffect, share, Shared } from "../core/component"
-import { Text } from "./text"
-import { Row, Column, Divider, Surface } from "./layout"
-import { ScrollView, RowCache, findRow, rowLook, navigate, scrollInto } from "./list"
-
-export interface TableColumn {
-    title: string;
-    /** Ancho fijo; sin él se calcula a partir del contenido. */
-    width?: number;
-    align?: Align;
-}
-
-export interface TableProps {
-    columns: TableColumn[];
-    rows: string[][];
-    width: number;
-    height: number;
-    /** Enter sobre una fila. */
-    onActivate?: (row: string[]) => void;
-    /** Al mostrarse y cada vez que cambia la fila resaltada. */
-    onHighlight?: (row: string[]) => void;
-}
-
-function isNumeric(s: string): boolean {
-    return s != "" && !isNaN(parseFloat(s))
-}
-
-function compare(x: string, y: string): number {
-    if (isNumeric(x) && isNumeric(y)) { return parseFloat(x) - parseFloat(y) }
-    return x.localeCompare(y)
-}
-
-/** Índices de las filas en el orden en que se muestran. */
-function sortedOrder(rows: constRef<string[][]>, column: number, asc: boolean): number[] {
-    let keys: string[] = []
-    let order: number[] = []
-    for (let i = 0; i < rows.length; i++) {
-        order.push(i)
-        if (column >= 0) { keys.push(column < rows[i].length ? rows[i][column] : "") }
-    }
-    if (column < 0) { return order }
-    return order.sort((a: number, b: number): number => {
-        const r = compare(keys[a], keys[b])
-        if (r == 0) { return a - b }
-        return asc ? r : -r
-    })
-}
+import { Text } from "../components/text"
+import { Row, Column, Divider, Surface } from "../components/layout"
+import { RowCache, findRow, rowLook } from "./list"
+import { drawScrollView } from "./scroll"
+import { sized } from "./paint"
 
 /** Anchos de columna para `width` columnas en total (1 espacio entre ellas). */
 function columnWidths(p: constRef<TableProps>, width: number): number[] {
@@ -94,6 +54,8 @@ class TableLayout {
     order: number[] = []
     widths: number[] = []
     offset: number = 0
+    /** El ancho para el que se calcularon los de las columnas. */
+    columns: number = -1
 
     constructor(from: rc<Shared<TableProps>>) {
         this.from = from
@@ -117,8 +79,7 @@ function TableRow(p: constRef<TableProps>, widths: constRef<number[]>, r: number
 
 function ignoreRow(row: string[]): void {}
 
-/** Tabla: ↑/↓ selecciona, s cambia la columna de orden, S invierte. */
-export function Table(props: TableProps): View {
+export function drawTable(props: constRef<TableProps>): View {
     const shared = share<TableProps>(props)
     return control("Table", () => {
         const p: constRef<TableProps> = shared.value
@@ -137,7 +98,7 @@ export function Table(props: TableProps): View {
         const empty: rc<RowCache<TableProps>> = new RowCache<TableProps>(shared)
         let cache: rc<RowCache<TableProps>> = useRef<RowCache<TableProps>>(empty)
         if (layout.from != shared || layout.column != column || layout.asc != asc) {
-            if (layout.from != shared || layout.column == -2) { layout.widths = columnWidths(p, count > body ? p.width - 1 : p.width) }
+            if (layout.from != shared) { layout.columns = -1 }
             cache.index = []
             layout.from = shared
             layout.column = column
@@ -174,30 +135,47 @@ export function Table(props: TableProps): View {
             useEffect(() => {}, [])
         }
 
-        const t = theme()
-        let head: View[] = [Text(" ")]
-        for (let c = 0; c < columns; c++) {
-            const on = c == column
-            const title = p.columns[c].title + (on ? (asc ? " ↑" : " ↓") : "")
-            head.push(Text(fitWidth(title, layout.widths[c], p.columns[c].align ?? "left"), { color: on ? t.primary : t.muted, bold: true }))
-        }
-
-        let rows: View[] = []
-        let index: number[] = []
-        let looks: number[] = []
-        for (let i = layout.offset; i < Math.min(count, layout.offset + body); i++) {
-            const look = rowLook(i == at, focused)
-            const old = findRow<TableProps>(cache, i, look)
-            rows.push(old >= 0 ? cache.views[old] : TableRow(p, layout.widths, layout.order[i], i, look))
-            index.push(i)
-            looks.push(look)
-        }
-        cache.index = index
-        cache.look = looks
-        cache.views = rows
-        return Column({ width: p.width },
-            Row({ gap: 1 }, ...head),
-            Divider({ width: p.width }),
-            ScrollView({ width: p.width, height: body, total: count, offset: layout.offset }, ...rows))
+        const kept = layout
+        const rows = cache
+        return sized(p.width, (width: number): View => Grid(shared, kept, rows, width, at, focused))
     })
+}
+
+// La cabecera y las filas visibles, en `width` columnas.
+function Grid(shared: rc<Shared<TableProps>>, kept: rc<TableLayout>, saved: rc<RowCache<TableProps>>, width: number, at: number, focused: boolean): View {
+    const p: constRef<TableProps> = shared.value
+    const count = p.rows.length
+    const body = Math.max(0, p.height - 2)
+    let layout: rc<TableLayout> = kept
+    let cache: rc<RowCache<TableProps>> = saved
+    if (layout.columns != width) {
+        layout.columns = width
+        layout.widths = columnWidths(p, count > body ? width - 1 : width)
+        cache.index = []
+    }
+    const t = theme()
+    let head: View[] = [Text(" ")]
+    for (let c = 0; c < p.columns.length; c++) {
+        const on = c == layout.column
+        const title = p.columns[c].title + (on ? (layout.asc ? " ↑" : " ↓") : "")
+        head.push(Text(fitWidth(title, layout.widths[c], p.columns[c].align ?? "left"), { color: on ? t.primary : t.muted, bold: true }))
+    }
+
+    let rows: View[] = []
+    let index: number[] = []
+    let looks: number[] = []
+    for (let i = layout.offset; i < Math.min(count, layout.offset + body); i++) {
+        const look = rowLook(i == at, focused)
+        const old = findRow<TableProps>(cache, i, look)
+        rows.push(old >= 0 ? cache.views[old] : TableRow(p, layout.widths, layout.order[i], i, look))
+        index.push(i)
+        looks.push(look)
+    }
+    cache.index = index
+    cache.look = looks
+    cache.views = rows
+    return Column({ width: width },
+        Row({ gap: 1 }, ...head),
+        Divider({ width: width }),
+        drawScrollView({ width: width, height: body, total: count, offset: layout.offset }, rows))
 }

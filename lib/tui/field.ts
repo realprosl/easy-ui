@@ -1,35 +1,18 @@
-// Controles de formulario.
-//
-// El valor llega por props y el cambio sale por `onChange`, o se enlaza una
-// señal con `bind`, y entonces solo se repite el propio control:
-//
-//   const activo = useSignal(false)
-//   Checkbox({ bind: activo }, Text("Activo"))
+// Controles de formulario en el terminal.
 import { theme } from "../theme"
 import { Key } from "../keys"
 import { visibleWidth } from "../ansi"
 import { View } from "../core/view"
-import { Signal } from "../core/signal"
+import { CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps } from "../props"
+import { isToggle, boundValue, commit } from "../logic"
+import { sized } from "./paint"
+import { dress } from "./look"
 import { control, useFocus, useSignal } from "../core/component"
-import { Text } from "./text"
-import { Row, Column, Fit, Surface, Tint, Box } from "./layout"
-
-function isToggle(k: Key): boolean { return k.name == "space" || k.name == "enter" }
+import { Text } from "../components/text"
+import { Row, Column, Fit, Surface, Tint, Box } from "../components/layout"
 
 function ignoreFlag(value: boolean): void {}
 function ignoreNumber(value: number): void {}
-
-/** El valor de un control: el de `bind` (suscribe) o el de las props. */
-export function boundValue<T>(bind: Signal<T> | undefined, value: T): T {
-    if (bind !== undefined) { return bind.get() }
-    return value
-}
-
-/** Escribe en `bind`, si lo hay, y avisa. */
-export function commit<T>(bind: Signal<T> | undefined, onChange: (value: T) => void, value: T): void {
-    if (bind !== undefined) { bind.set(value) }
-    onChange(value)
-}
 
 /** "› " delante del control con foco. */
 export function Pointer(focused: boolean): View {
@@ -40,14 +23,8 @@ function labelCodes(focused: boolean): string {
     return focused ? "\x1b[1m" + theme().fg : "" + theme().muted
 }
 
-export interface CheckboxProps {
-    checked?: boolean;
-    bind?: Signal<boolean>;
-    onChange?: (checked: boolean) => void;
-}
-
 /** Casilla: espacio o enter la alterna. Los hijos son la etiqueta. */
-export function Checkbox(props: CheckboxProps, ...label: View[]): View {
+export function drawCheckbox(props: constRef<CheckboxProps>, label: View[]): View {
     const given = props.checked ?? false
     const bind = props.bind
     const onChange = props.onChange ?? ignoreFlag
@@ -66,14 +43,8 @@ export function Checkbox(props: CheckboxProps, ...label: View[]): View {
     })
 }
 
-export interface SwitchProps {
-    on?: boolean;
-    bind?: Signal<boolean>;
-    onChange?: (on: boolean) => void;
-}
-
 /** Interruptor: espacio o enter lo alterna, ←/→ apaga y enciende. */
-export function Switch(props: SwitchProps, ...label: View[]): View {
+export function drawSwitch(props: constRef<SwitchProps>, label: View[]): View {
     const given = props.on ?? false
     const bind = props.bind
     const onChange = props.onChange ?? ignoreFlag
@@ -95,19 +66,8 @@ export function Switch(props: SwitchProps, ...label: View[]): View {
     })
 }
 
-export interface SliderProps {
-    label: string;
-    width: number;
-    value?: number;
-    bind?: Signal<number>;
-    onChange?: (value: number) => void;
-    min?: number;
-    max?: number;
-    step?: number;
-}
-
 /** Deslizador: ←/→ cambia en `step`, shift o pgup/pgdn en 10 pasos. */
-export function Slider(props: SliderProps): View {
+export function drawSlider(props: constRef<SliderProps>): View {
     const label = props.label
     const width = props.width
     const bind = props.bind
@@ -133,29 +93,24 @@ export function Slider(props: SliderProps): View {
             return true
         })
         const t = theme()
-        const shown = numberToString(value)
-        const track = Math.max(3, width - visibleWidth(label) - shown.length - 6)
-        const ratio = max > min ? (value - min) / (max - min) : 0
-        const pos = Math.max(0, Math.min(track - 1, Math.round(ratio * (track - 1))))
-        return Fit({ width: width }, Row({ gap: 0 },
-            Pointer(focused),
-            Text(label + "  ", { color: focused ? t.fg : t.muted, bold: focused }),
-            Text("━".repeat(pos), { color: focused ? t.primary : t.muted }),
-            Text("●", { color: focused ? t.primary : t.fg, bold: true }),
-            Text("─".repeat(track - pos - 1), { color: t.subtle }),
-            Text(" " + shown, { color: t.fg, bold: true })))
+        return sized(width, (columns: number): View => {
+            const shown = numberToString(value)
+            const track = Math.max(3, columns - visibleWidth(label) - shown.length - 6)
+            const ratio = max > min ? (value - min) / (max - min) : 0
+            const pos = Math.max(0, Math.min(track - 1, Math.round(ratio * (track - 1))))
+            return Fit({ width: columns }, Row({ gap: 0 },
+                Pointer(focused),
+                Text(label + "  ", { color: focused ? t.fg : t.muted, bold: focused }),
+                Text("━".repeat(pos), { color: focused ? t.primary : t.muted }),
+                Text("●", { color: focused ? t.primary : t.fg, bold: true }),
+                Text("─".repeat(track - pos - 1), { color: t.subtle }),
+                Text(" " + shown, { color: t.fg, bold: true })))
+        })
     })
 }
 
-export interface RadioGroupProps {
-    options: string[];
-    selected?: number;
-    bind?: Signal<number>;
-    onChange?: (index: number) => void;
-}
-
 /** Opciones excluyentes: ↑/↓ mueve, espacio o enter elige. */
-export function RadioGroup(props: RadioGroupProps): View {
+export function drawRadioGroup(props: constRef<RadioGroupProps>): View {
     const options = props.options
     const given = props.selected ?? 0
     const bind = props.bind
@@ -184,19 +139,8 @@ export function RadioGroup(props: RadioGroupProps): View {
     })
 }
 
-export interface SelectProps {
-    label: string;
-    options: string[];
-    width: number;
-    selected?: number;
-    bind?: Signal<number>;
-    onChange?: (index: number) => void;
-    /** Opciones visibles a la vez al abrirlo (6). */
-    maxVisible?: number;
-}
-
 /** Desplegable: enter abre, ↑/↓ navega, enter confirma, esc cancela. */
-export function Select(props: SelectProps): View {
+export function drawSelect(props: constRef<SelectProps>): View {
     const label = props.label
     const options = props.options
     const width = props.width
@@ -228,27 +172,29 @@ export function Select(props: SelectProps): View {
         if (!focused && at >= 0) { opened.set(-1) }
         const open = focused && at >= 0
         const t = theme()
-        const labelW = visibleWidth(label) + 1
-        const fieldW = Math.max(6, width - labelW - 2)
-        const current = selected >= 0 && selected < n ? options[selected] : ""
-        const field = Row({ gap: 0 },
-            Pointer(focused),
-            Text(label + " ", { color: focused ? t.fg : t.muted, bold: focused }),
-            Surface(t.selection, Row({ gap: 0 },
-                Fit({ width: fieldW - 2 }, Text(" " + current, { color: t.fg })),
-                Text((open ? "▴" : "▾") + " ", { color: focused ? t.primary : t.muted }))))
-        if (!open) { return field }
-        const visible = Math.min(maxVisible, n)
-        const start = Math.max(0, at - visible + 1)
-        const items = options.slice(start, start + visible).map((option: string, r: number): View => {
-            const i = start + r
-            const line = Fit({ width: fieldW - 2 }, Row({ gap: 0 },
-                Text(i == selected ? "✔ " : "  ", { color: t.success }),
-                Text(option, { color: i == at ? t.fg : t.muted, bold: i == at })))
-            return i == at ? Surface(t.selection, line) : line
+        return sized(width, (columns: number): View => {
+            const labelW = visibleWidth(label) + 1
+            const fieldW = Math.max(6, columns - labelW - 2)
+            const current = selected >= 0 && selected < n ? options[selected] : ""
+            const field = Row({ gap: 0 },
+                Pointer(focused),
+                Text(label + " ", { color: focused ? t.fg : t.muted, bold: focused }),
+                Surface(t.selection, Row({ gap: 0 },
+                    Fit({ width: fieldW - 2 }, Text(" " + current, { color: t.fg })),
+                    Text((open ? "▴" : "▾") + " ", { color: focused ? t.primary : t.muted }))))
+            if (!open) { return field }
+            const visible = Math.min(maxVisible, n)
+            const start = Math.max(0, at - visible + 1)
+            const items = options.slice(start, start + visible).map((option: string, r: number): View => {
+                const i = start + r
+                const line = Fit({ width: fieldW - 2 }, Row({ gap: 0 },
+                    Text(i == selected ? "✔ " : "  ", { color: t.success }),
+                    Text(option, { color: i == at ? t.fg : t.muted, bold: i == at })))
+                return i == at ? Surface(t.selection, line) : line
+            })
+            return Column({}, field, Row({ gap: 0 },
+                Text(" ".repeat(2 + labelW)),
+                Box({ width: fieldW, focused: true, paddingX: 0, bg: t.surface }, ...items)))
         })
-        return Column({}, field, Row({ gap: 0 },
-            Text(" ".repeat(2 + labelW)),
-            Box({ width: fieldW, focused: true, paddingX: 0, bg: t.surface }, ...items)))
     })
 }

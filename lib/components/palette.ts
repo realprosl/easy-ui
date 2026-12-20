@@ -1,12 +1,13 @@
 // Paleta de comandos con búsqueda difusa (estilo ctrl+p).
 import { visibleWidth } from "../ansi"
 import { theme } from "../theme"
+import { CommandPaletteProps } from "../props"
 import { View } from "../core/view"
 import { control, useSignal, useKey } from "../core/component"
 import { Text, Muted } from "./text"
-import { Row, Column, Fit, Surface, Divider } from "./layout"
-import { TextInput } from "./input"
-import { Modal } from "./feedback"
+import { Row, Column, Fit, Surface, Divider, Pressable } from "./layout"
+import { TextInput } from "./controls"
+import { Modal } from "./dialogs"
 
 /**
  * Puntuación difusa: -1 si `query` no es subsecuencia de `item`. Premia las
@@ -58,20 +59,6 @@ function Match(item: string, query: string): View {
     return Row({ gap: 0 }, ...parts)
 }
 
-export interface CommandPaletteProps {
-    commands: string[];
-    /** Atajo o descripción a la derecha de cada comando. */
-    hints?: string[];
-    width?: number;
-    /** Comandos visibles a la vez (8). */
-    maxVisible?: number;
-    placeholder?: string;
-    /** Enter: índice del comando en `commands`. */
-    onChoose: (index: number) => void;
-    /** Escape. */
-    onClose: () => void;
-}
-
 /** Diálogo para buscar y elegir un comando. Va en `Layers`; se cierra desde fuera. */
 export function CommandPalette(props: CommandPaletteProps): View {
     const commands = props.commands
@@ -101,7 +88,7 @@ export function CommandPalette(props: CommandPaletteProps): View {
             const line = Row({ gap: 0 },
                 Fit({ width: inner - visibleWidth(hint) }, Row({ gap: 0 }, Text(on ? "▌ " : "  ", { color: t.primary }), Match(commands[i], query.peek()))),
                 Text(hint, { color: t.subtle }))
-            return on ? Surface(t.selection, line) : line
+            return Pressable(() => { onChoose(i) }, on ? Surface(t.selection, line) : line)
         })
         return Modal({ title: "Comandos", width: width, anchor: "top", onClose: onClose, footer: numberToString(count) + "/" + numberToString(commands.length) },
             Row({ gap: 1 },

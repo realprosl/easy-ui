@@ -1,13 +1,15 @@
-// Campo de texto de una línea con cursor, scroll horizontal y máscara.
+// Campo de texto de una línea en el terminal, con cursor, scroll horizontal y máscara.
 import { visibleWidth, sliceVisible } from "../ansi"
 import { theme } from "../theme"
 import { Key } from "../keys"
 import { View } from "../core/view"
-import { Signal } from "../core/signal"
+import { TextInputProps } from "../props"
+import { FILL } from "../style"
+import { boundValue, commit } from "../logic"
+import { sized } from "./paint"
 import { control, useFocus, useSignal, useRef } from "../core/component"
-import { Text } from "./text"
-import { Row, Fit, Box } from "./layout"
-import { boundValue, commit } from "./field"
+import { Text } from "../components/text"
+import { Row, Fit, Box } from "../components/layout"
 
 function isCont(s: constRef<string>, i: number): boolean {
     const c = s.charCodeAt(i)
@@ -123,29 +125,10 @@ class Edit {
 
 function ignoreText(value: string): void {}
 
-export interface TextInputProps {
-    width: number;
-    value?: string;
-    /** Señal enlazada, en lugar de `value` y `onChange`. */
-    bind?: Signal<string>;
-    onChange?: (value: string) => void;
-    /** Enter. */
-    onSubmit?: (value: string) => void;
-    placeholder?: string;
-    /** Si se indica, el campo se dibuja en una caja con este título. */
-    label?: string;
-    /** Carácter de máscara para contraseñas ("•"). */
-    mask?: string;
-    /** Máximo de caracteres (0 = sin límite). */
-    maxLength?: number;
-}
-
-/** Campo de texto con cursor y atajos de edición (ctrl+a/e/u/k/w). Lo que se
- *  pega entra en una línea; para tratarlo de otra forma, `usePaste`. */
-export function TextInput(props: TextInputProps): View {
+export function drawTextInput(props: constRef<TextInputProps>): View {
     const label = props.label ?? ""
-    const width = label == "" ? props.width : props.width - 4
-    const total = props.width
+    const total = props.width ?? FILL
+    const width = label == "" || total < 0 ? total : total - 4
     const given = props.value ?? ""
     const bind = props.bind
     const onChange = props.onChange ?? ignoreText
@@ -172,7 +155,8 @@ export function TextInput(props: TextInputProps): View {
             if (e.value != value) { commit<string>(bind, onChange, e.value) }
             return true
         })
-        const line = Line(value, edit.cursor, width, focused, placeholder, mask)
+        const cursor = edit.cursor
+        const line = sized(width, (columns: number): View => Line(value, cursor, columns, focused, placeholder, mask))
         return label == "" ? line : Box({ width: total, title: label, focused: focused }, line)
     })
 }

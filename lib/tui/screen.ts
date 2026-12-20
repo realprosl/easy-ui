@@ -3,8 +3,8 @@
 import child_process from "estatic:child_process"
 import terminal from "estatic:terminal"
 import { ALT_SCREEN_ON, ALT_SCREEN_OFF, PASTE_ON, PASTE_OFF, HIDE_CURSOR, SHOW_CURSOR, CLEAR_SCREEN, HOME, RESET, moveTo, fitWidth } from "../ansi"
-import { Signal, signal } from "./signal"
-import { View, painted } from "./view"
+import { View, painted } from "../core/view"
+import { Root } from "../core/component"
 
 let savedStty = ""
 let active = false
@@ -12,38 +12,22 @@ let previous: string[] = []
 let rows = 0                       // filas escritas con contenido
 let drawnWidth = -1
 
-function columnsNow(): number {
+/** Columnas del terminal ahora (80 si no es un TTY). */
+export function columnsNow(): number {
     const w = terminal.columns()
     return w > 0 ? w : 80
 }
 
-function rowsNow(): number {
+/** Filas del terminal ahora (24 si no es un TTY). */
+export function rowsNow(): number {
     const h = terminal.rows()
     return h > 0 ? h : 24
 }
 
-const columnsSignal = signal<number>(columnsNow())
-const rowsSignal = signal<number>(rowsNow())
-
-/** Columnas del terminal (80 si no es un TTY). Suscribe a quien lo lee. */
-export function termWidth(): number { return columnsSignal.get() }
-
-/** Filas del terminal (24 si no es un TTY). Suscribe a quien lo lee. */
-export function termHeight(): number { return rowsSignal.get() }
-
-/** Tamaño del terminal: [columnas, filas]. El componente se repite si cambia. */
-export function useTerminalSize(): [number, number] {
-    return [columnsSignal.get(), rowsSignal.get()]
-}
-
 /** Comprueba si ha cambiado el tamaño del terminal. */
-export function pollSize(): boolean {
-    const w = columnsNow()
-    const h = rowsNow()
-    if (w == columnsSignal.peek() && h == rowsSignal.peek()) { return false }
-    columnsSignal.set(w)
-    rowsSignal.set(h)
-    return true
+export function pollSize(root: rc<Root>): void {
+    root.columns.set(columnsNow())
+    root.rows.set(rowsNow())
 }
 
 /** Pantalla alternativa, cursor oculto y teclado raw. */
@@ -70,11 +54,9 @@ export function leaveScreen(): void {
     }
 }
 
-/** Escribe las líneas de `root` que no son las que ya hay en pantalla. */
-export function draw(root: View): void {
-    const view = painted(root)
-    const w = columnsSignal.peek()
-    const h = rowsSignal.peek()
+/** Escribe las líneas de `top` que no son las que ya hay en pantalla. */
+export function draw(top: View, w: number, h: number): void {
+    const view = painted(top)
     let out = ""
     if (w != drawnWidth || h != rows) {
         out = CLEAR_SCREEN
