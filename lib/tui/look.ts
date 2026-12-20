@@ -1,6 +1,7 @@
 // Estilos propios del terminal.
 import { Color, BgColor } from "../colors"
 import { BorderStyle } from "../props"
+import { attributeCodes } from "../codes"
 import { Style, Look, lookFor } from "../style"
 import { parseInt } from "estatic:number"
 import { View } from "../core/view"
@@ -27,18 +28,6 @@ export interface TuiStyle {
     paddingY?: number;
 }
 
-/** Las secuencias ANSI de unos atributos de texto. */
-export function attributeCodes(bold: boolean, dim: boolean, italic: boolean, underline: boolean, inverse: boolean, strike: boolean): string {
-    let out = ""
-    if (bold) { out += "\x1b[1m" }
-    if (dim) { out += "\x1b[2m" }
-    if (italic) { out += "\x1b[3m" }
-    if (underline) { out += "\x1b[4m" }
-    if (inverse) { out += "\x1b[7m" }
-    if (strike) { out += "\x1b[9m" }
-    return out
-}
-
 /** Estilo del terminal: `style: [new Tui({ border: "double", bold: true })]`. */
 export class Tui {
     style: TuiStyle
@@ -55,9 +44,11 @@ export class Tui {
         const color = s.color ?? Color.DEFAULT
         if (color != Color.DEFAULT) { codes += color }
         if (codes != "") { look.add("codes", codes, "") }
-        if (s.bgcolor !== undefined) { look.set("bgcolor", s.bgcolor) }
+        const bg = s.bgcolor ?? BgColor.DEFAULT
+        if (bg != BgColor.DEFAULT) { look.set("bgcolor", bg) }
         if (s.border !== undefined) { look.set("border", s.border) }
-        if (s.borderColor !== undefined) { look.set("borderColor", s.borderColor) }
+        const edge = s.borderColor ?? Color.DEFAULT
+        if (edge != Color.DEFAULT) { look.set("borderColor", edge) }
         if (s.width !== undefined) { look.set("width", numberToString(s.width)) }
         if (s.height !== undefined) { look.set("height", numberToString(s.height)) }
         if (s.paddingX !== undefined) { look.set("paddingX", numberToString(s.paddingX)) }

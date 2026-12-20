@@ -2,8 +2,8 @@
 // contadores, barra y gráfico), incluido el volcado al terminal.
 //
 //   etsc build main.ts --config estatic.config.json --release && ./build/bench > /dev/null
-import { View, component, useState, signal, Column, Row, Box, Text, Button, Table, TableColumn, List, ProgressBar, TextInput, Sparkline, render, sendInput, flush } from "easy-tui/tui"
-import { draw, columnsNow, rowsNow } from "easy-tui/lib/tui/screen"
+import { View, component, useState, signal, Column, Row, Box, Text, Button, Table, TableColumn, List, ProgressBar, TextInput, Sparkline, render, sendInput, flush } from "easy-ui/tui"
+import { draw, columnsNow, rowsNow } from "easy-ui/lib/tui/screen"
 
 const columns: TableColumn[] = [{ title: "Id" }, { title: "Nombre" }, { title: "Estado" }]
 let rows: string[][] = []

@@ -31,3 +31,4 @@ export { theme, darkTheme, lightTheme, Theme, Variant, variantColor, variantBg }
 export { Color, BgColor } from "./lib/colors"
 export { Key, isKey, keyLabel } from "./lib/keys"
 export { Align, VAlign, visibleWidth, fitWidth, stripAnsi } from "./lib/ansi"
+export { styleCodes } from "./lib/codes"

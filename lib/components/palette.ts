@@ -1,5 +1,5 @@
 // Paleta de comandos con búsqueda difusa (estilo ctrl+p).
-import { visibleWidth } from "../ansi"
+import { FILL } from "../style"
 import { theme } from "../theme"
 import { CommandPaletteProps } from "../props"
 import { View } from "../core/view"
@@ -80,13 +80,12 @@ export function CommandPalette(props: CommandPaletteProps): View {
         useKey("down", () => { move(1) })
         useKey("ctrl+p", () => { move(-1) })
         useKey("ctrl+n", () => { move(1) })
-        const inner = width - 6
         const start = Math.max(0, at - maxVisible + 1)
         const rows = matches.slice(start, start + maxVisible).map((i: number, r: number): View => {
             const on = start + r == at
             const hint = i < hints.length ? hints[i] : ""
             const line = Row({ gap: 0 },
-                Fit({ width: inner - visibleWidth(hint) }, Row({ gap: 0 }, Text(on ? "▌ " : "  ", { color: t.primary }), Match(commands[i], query.peek()))),
+                Fit({ width: FILL }, Row({ gap: 0 }, Text(on ? "▌ " : "  ", { color: t.primary }), Match(commands[i], query.peek()))),
                 Text(hint, { color: t.subtle }))
             return Pressable(() => { onChoose(i) }, on ? Surface(t.selection, line) : line)
         })
@@ -94,11 +93,11 @@ export function CommandPalette(props: CommandPaletteProps): View {
             Row({ gap: 1 },
                 Text("❯", { color: t.primary, bold: true }),
                 TextInput({
-                    bind: query, width: inner - 2, placeholder: placeholder,
+                    bind: query, placeholder: placeholder,
                     onChange: (value: string) => { cursor.set(0) },
                     onSubmit: (value: string) => { if (count > 0) { onChoose(matches[at]) } }
                 })),
-            Divider({ width: inner }),
-            count == 0 ? Muted("Sin resultados") : Column({}, ...rows))
+            Divider({}),
+            count == 0 ? Muted("Sin resultados") : Column({ width: FILL }, ...rows))
     })
 }

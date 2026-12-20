@@ -75,7 +75,7 @@ jobs:
             fi
 
             git tag -a "$tag" "$MERGE_SHA" \
-              -m "easy-tui $tag" \
+              -m "easy-ui $tag" \
               -m "Version-Bump-Source-PR: #$SOURCE_PR"
 
             if git push origin "refs/tags/$tag"; then

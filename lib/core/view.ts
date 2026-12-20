@@ -12,14 +12,20 @@ export const HOST = 1
 /** Componente: transparente, es lo que haya devuelto. */
 export const COMPONENT = 2
 
-/** Lo que es una vista en la web: etiqueta, atributos (nombre y valor) y HTML ya hecho. */
+/** Lo que es una vista en la web. */
 export class Element {
     tag: string
+    classes: string
+    css: string
+    /** Nombre y valor, uno detrás de otro. */
     attributes: string[]
+    /** HTML ya hecho, delante de los hijos. */
     raw: string
 
-    constructor(tag: string, attributes: string[], raw: string) {
+    constructor(tag: string, classes: string, css: string, attributes: string[], raw: string) {
         this.tag = tag
+        this.classes = classes
+        this.css = css
         this.attributes = attributes
         this.raw = raw
     }

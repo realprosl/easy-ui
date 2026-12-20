@@ -1,5 +1,5 @@
 // Utilidades de las pruebas.
-import { stripAnsi } from "easy-tui/tui"
+import { stripAnsi } from "easy-ui/tui"
 
 let failures = 0
 let events: string[] = []

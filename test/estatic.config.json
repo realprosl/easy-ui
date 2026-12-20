@@ -1,6 +1,6 @@
 {
   "entry": "main.ts",
-  "aliases": { "easy-tui": ".." },
+  "aliases": { "easy-ui": ".." },
   "output": { "cpp": "build/test.cpp", "binary": "build/test" },
   "compiler": {
     "flags": ["-std=c++20", "-pthread", "-fno-exceptions", "-ffunction-sections", "-fdata-sections"],

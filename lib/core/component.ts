@@ -128,10 +128,11 @@ let roots: rc<Root>[] = [new Root(0, noRenderer, noop, 80, 24)]
 // La que se está renderizando o atendiendo.
 let active: rc<Root> = roots[0]
 
-/** El renderizador de lo que se crea fuera de una pantalla. */
-export function useDefaultRenderer(renderer: Renderer): void {
+/** El renderizador de lo que se crea fuera de una pantalla. Sin `replace`, solo si
+ *  aún no hay ninguno. */
+export function useDefaultRenderer(renderer: Renderer, replace: boolean): void {
     let loose: rc<Root> = roots[0]
-    loose.renderer = [renderer]
+    if (replace || loose.renderer.length == 0) { loose.renderer = [renderer] }
 }
 
 /** La pantalla que se está renderizando o atendiendo. */
@@ -577,6 +578,24 @@ export function dispatchEvent(id: number, index: number, value: string): void {
     if (found === undefined || index < 0 || index >= found.eventHandlers.length) { return }
     const handler = found.eventHandlers[index]
     handler(value)
+}
+
+/** Las vistas de un componente: una, o ninguna si ya no está. */
+export function viewsOf(id: number): View[] {
+    const found = instances.get(id)
+    return found === undefined ? [] : [found.view]
+}
+
+/** Si un componente no se ve, o está dentro de alguno de `ids`. */
+export function isCovered(id: number, ids: constRef<number[]>): boolean {
+    const found = instances.get(id)
+    return found === undefined ? true : isInside(found, ids)
+}
+
+function isInside(inst: rc<Instance>, ids: constRef<number[]>): boolean {
+    if (!inst.shown) { return true }
+    if (inst.parent < 0) { return false }
+    return ids.includes(inst.parent) || isCovered(inst.parent, ids)
 }
 
 export function findInstance(id: number): rc<Instance> | undefined { return instances.get(id) }

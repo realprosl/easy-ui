@@ -4,18 +4,9 @@ import { fitWidth, wrapText, Align } from "../ansi"
 import { TextStyle, ParagraphProps } from "../props"
 import { Style, lookFor } from "../style"
 import { View, textView, host, wrapped } from "../core/view"
-import { attributeCodes, dress } from "./look"
+import { attributeCodes, styleCodes } from "../codes"
+import { dress } from "./look"
 import { sized } from "./paint"
-
-/** Las secuencias ANSI de un estilo. */
-export function styleCodes(style: constRef<TextStyle>): string {
-    let out = attributeCodes(style.bold ?? false, style.dim ?? false, style.italic ?? false, style.underline ?? false, style.inverse ?? false, style.strike ?? false)
-    const color = style.color ?? Color.DEFAULT
-    if (color != Color.DEFAULT) { out += color }
-    const bg = style.bgcolor ?? BgColor.DEFAULT
-    if (bg != BgColor.DEFAULT) { out += bg }
-    return out
-}
 
 export function drawText(value: constRef<string>, style: constRef<TextStyle>): View {
     const color = style.color ?? Color.DEFAULT

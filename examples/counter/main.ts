@@ -1,4 +1,4 @@
-import { View, useSignal, useKey, Box, Text, Muted, Button, Row, Center, mount, exit, theme } from "easy-tui/tui"
+import { View, useSignal, useKey, Box, Text, Muted, Button, Row, Center, mount, exit, theme } from "easy-ui/tui"
 
 function Counter(): View {
     const count = useSignal(0)

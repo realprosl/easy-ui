@@ -1,5 +1,5 @@
 // Estado global de la app: lo leen y lo cambian los componentes sin props.
-import { createStore } from "easy-tui/tui"
+import { createStore } from "easy-ui/tui"
 
 export interface Task { id: string; title: string; done: boolean }
 export interface AppState { tasks: Task[]; next: number }

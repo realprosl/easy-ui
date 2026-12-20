@@ -26,7 +26,7 @@ function leave(code: number): void {
 
 const terminal: Terminal = new Terminal(leave)
 // Lo que se crea fuera de una pantalla es para el terminal.
-useDefaultRenderer(terminal)
+useDefaultRenderer(terminal, true)
 
 function frameLines(): string[] {
     if (mounted.length == 0 || mounted[0].top.length == 0) { return [] }
