@@ -1,6 +1,6 @@
 // El renderizador de terminal: cada pieza, con caracteres y ANSI.
 import { BgColor } from "../colors"
-import { TextStyle, ParagraphProps, ColumnProps, RowProps, FitProps, SpreadProps, BoxProps, DividerProps, VDividerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps, ScrollViewProps, ListProps, LogViewProps, TableProps, TreeProps, ProgressBarProps, MeterProps, SpinnerProps, SparklineProps, BarChartProps, ColumnChartProps, LabelProps, AlertProps } from "../props"
+import { TextStyle, ParagraphProps, ColumnProps, RowProps, FitProps, SpreadProps, BoxProps, DividerProps, VDividerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps, ScrollViewProps, ListProps, LogViewProps, TableProps, TreeProps, ProgressBarProps, MeterProps, SpinnerProps, SparklineProps, BarChartProps, ColumnChartProps, LabelProps, AlertProps, FilePickerProps } from "../props"
 import { View } from "../core/view"
 import { screenColumns, screenRows } from "../core/component"
 import { drawText, drawParagraph, drawEmpty } from "./text"
@@ -57,6 +57,8 @@ export class Terminal {
     select(props: constRef<SelectProps>): View { return dress(drawSelect(props), props.style) }
     textInput(props: constRef<TextInputProps>): View { return dress(drawTextInput(props), props.style) }
     tabs(props: constRef<TabsProps>): View { return dress(drawTabs(props), props.style) }
+    // En el terminal se suelta un fichero en la ventana y llega pegado como una ruta.
+    filePicker(props: constRef<FilePickerProps>, children: View[]): View { return drawEmpty() }
 
     scrollView(props: constRef<ScrollViewProps>, rows: constRef<View[]>): View { return drawScrollView(props, rows) }
     list(props: constRef<ListProps>): View { return dress(drawList(props), props.style) }

@@ -60,6 +60,9 @@ button,input,select{font:inherit;color:inherit}
 .ui-button:disabled{opacity:.5;cursor:default}
 .ui-button>*{display:inline}
 :focus-visible{outline:2px solid var(--ui-primary);outline-offset:2px}
+.ui-picker input{display:none}
+.ui-picker{display:inline-flex;gap:.4rem;align-items:center}
+body.ui-dropping::after{content:"Suelta para adjuntar";position:fixed;inset:.5rem;border:2px dashed var(--ui-primary);border-radius:1rem;display:grid;place-items:center;background:rgb(0 0 0/.45);color:var(--ui-fg);font-size:1.2rem;z-index:30;pointer-events:none}
 .ui-toggle{display:inline-flex;gap:.5rem;align-items:center;cursor:pointer}
 .ui-toggle input{accent-color:var(--ui-primary);width:1.05rem;height:1.05rem;margin:0;flex:none}
 .ui-switch input{appearance:none;width:2.1rem;height:1.2rem;border-radius:1rem;background:var(--ui-track);position:relative;transition:background .15s;cursor:pointer}
@@ -134,8 +137,10 @@ export const SCRIPT = `
   async function flush() {
     busy = true;
     while (outbox.length && client) {
-      const body = outbox.join("\\x1e");
-      outbox = [];
+      // Los trozos de un archivo van de uno en uno: el servidor admite 4 MB por petición.
+      let size = 0, n = 0;
+      while (n < outbox.length && (n === 0 || size + outbox[n].length < 1500000)) size += outbox[n++].length;
+      const body = outbox.splice(0, n).join("\\x1e");
       try {
         await fetch("event", { method: "POST", headers: { "X-Client": client, "X-Token": token }, body });
       } catch { break; }
@@ -293,7 +298,47 @@ export const SCRIPT = `
     if (text) { el.focus(); document.execCommand("insertText", false, text); }
     if (at >= 0) { submit(el); el._typed = typed.slice(at + 1); if (el._typed.length) waiting = el; }
   }
+  // ── Archivos: pegados, soltados o elegidos. Suben en trozos y llegan a useFiles. ──
+  const PART = 1000000, MAX = 25 * 1024 * 1024;
+  let uploads = 0;
+  function upload(list) {
+    const files = [...list].slice(0, 10);
+    if (!files.length || !bound.has("files")) return false;
+    const id = ++uploads, notes = [];
+    let pending = files.length;
+    const done = () => { if (--pending === 0) send("files", String(id), notes.join("\\n")); };
+    files.forEach((file, i) => {
+      if (file.size > MAX) { notes.push("x\\t" + file.name); done(); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const data = String(reader.result), at = data.indexOf(",") + 1, count = Math.max(1, Math.ceil((data.length - at) / PART));
+        for (let n = 0; n < count; n++) send("part", id + "." + i, [n, count, data.slice(at + n * PART, at + (n + 1) * PART)].join("\\n"));
+        notes.push(i + "\\t" + file.name);
+        done();
+      };
+      reader.onerror = () => { notes.push("x\\t" + file.name); done(); };
+      reader.readAsDataURL(file);
+    });
+    return true;
+  }
+  document.addEventListener("change", (e) => {
+    if (e.target.dataset && "files" in e.target.dataset) { upload(e.target.files); e.target.value = ""; }
+  });
+  document.addEventListener("keydown", (e) => {
+    const el = e.target.closest && e.target.closest("[data-pick]");
+    if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.querySelector("input").click(); }
+  });
+  let dragging = 0;
+  const carries = (e) => bound.has("files") && e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  document.addEventListener("dragenter", (e) => { if (carries(e)) { dragging++; document.body.classList.add("ui-dropping"); } });
+  document.addEventListener("dragleave", (e) => { if (carries(e) && --dragging <= 0) { dragging = 0; document.body.classList.remove("ui-dropping"); } });
+  document.addEventListener("dragover", (e) => { if (carries(e)) e.preventDefault(); });
+  document.addEventListener("drop", (e) => {
+    dragging = 0; document.body.classList.remove("ui-dropping");
+    if (carries(e)) { e.preventDefault(); upload(e.dataTransfer.files); }
+  });
   document.addEventListener("paste", (e) => {
+    if (e.clipboardData && e.clipboardData.files.length && upload(e.clipboardData.files)) { e.preventDefault(); return; }
     if (!bound.has("paste") || !e.clipboardData) return;
     const text = e.clipboardData.getData("text/plain");
     if (!text) return;

@@ -78,7 +78,7 @@ Se repite con `bench/`.
 |---|---|
 | Texto | `Text` `Heading` `Muted` `Paragraph` `Lines` `Empty` |
 | Contenedores | `Column` `Row` `Box` `Panel` `Fit` `Center` `Screen` `Spread` `Surface` `Layers` `Pressable` `Divider` `VDivider` |
-| Controles | `Button` `Checkbox` `Switch` `Slider` `RadioGroup` `Select` `TextInput` `Tabs` |
+| Controles | `FilePicker` `Button` `Checkbox` `Switch` `Slider` `RadioGroup` `Select` `TextInput` `Tabs` |
 | Datos | `List` `Table` `Tree` `LogView` `KeyValue` `BarChart` `ColumnChart` `Sparkline` |
 | Estado | `ProgressBar` `Meter` `Gauge` `Spinner` `Badge` `Tag` `Pill` `Avatar` `Kbd` `KeyHints` `Dots` `Scrollbar` |
 | Marco | `Header` `StatusBar` `Breadcrumb` |

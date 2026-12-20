@@ -1,9 +1,9 @@
 // El renderizador web: cada pieza, con HTML.
 import { BgColor } from "../colors"
-import { TextStyle, ParagraphProps, ColumnProps, RowProps, FitProps, SpreadProps, BoxProps, DividerProps, VDividerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps, ScrollViewProps, ListProps, LogViewProps, TableProps, TreeProps, ProgressBarProps, MeterProps, SpinnerProps, SparklineProps, BarChartProps, ColumnChartProps, LabelProps, AlertProps } from "../props"
+import { TextStyle, ParagraphProps, ColumnProps, RowProps, FitProps, SpreadProps, BoxProps, DividerProps, VDividerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps, ScrollViewProps, ListProps, LogViewProps, TableProps, TreeProps, ProgressBarProps, MeterProps, SpinnerProps, SparklineProps, BarChartProps, ColumnChartProps, LabelProps, AlertProps, FilePickerProps } from "../props"
 import { View } from "../core/view"
 import { webText, webParagraph, webColumn, webRow, webFit, webScreen, webSpread, webBox, webDivider, webVDivider, webLayers, webPressable } from "./layout"
-import { webButton, webCheckbox, webSwitch, webSlider, webRadioGroup, webSelect, webTextInput, webTabs } from "./controls"
+import { webFilePicker, webButton, webCheckbox, webSwitch, webSlider, webRadioGroup, webSelect, webTextInput, webTabs } from "./controls"
 import { webScrollView, webList, webLogView, webTable, webTree, webProgressBar, webMeter, webSpinner, webSparkline, webBarChart, webColumnChart, webBadge, webAlert } from "./data"
 import { element, rawElement, within } from "./element"
 import { NOTHING } from "./markup"
@@ -46,6 +46,7 @@ export class Browser {
     select(props: constRef<SelectProps>): View { return within(webSelect(props), props.style) }
     textInput(props: constRef<TextInputProps>): View { return within(webTextInput(props), props.style) }
     tabs(props: constRef<TabsProps>): View { return within(webTabs(props), props.style) }
+    filePicker(props: constRef<FilePickerProps>, children: View[]): View { return within(webFilePicker(props, children), props.style) }
 
     scrollView(props: constRef<ScrollViewProps>, rows: constRef<View[]>): View { return webScrollView(props, rows) }
     list(props: constRef<ListProps>): View { return within(webList(props), props.style) }

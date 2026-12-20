@@ -6,7 +6,7 @@ import { theme, variantColor } from "../theme"
 import { Key } from "../keys"
 import { visibleWidth } from "../ansi"
 import { parseFloat, parseInt } from "estatic:number"
-import { ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps } from "../props"
+import { FilePickerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps } from "../props"
 import { FILL } from "../style"
 import { boundValue, commit, isToggle } from "../logic"
 import { View } from "../core/view"
@@ -24,6 +24,15 @@ function ignoreNumber(value: number): void {}
 function ignoreText(value: string): void {}
 // Las teclas las atiende el propio elemento del navegador.
 function noKey(k: Key): boolean { return false }
+
+export function webFilePicker(props: constRef<FilePickerProps>, children: View[]): View {
+    const multiple: string[] = (props.multiple ?? true) ? ["multiple", ""] : none
+    const types = props.accept ?? ""
+    const accept: string[] = types == "" ? none : ["accept", types]
+    return element("label", "ui-button ui-primary ui-ghost ui-picker", "", ["tabindex", "0", "data-pick", ""], [
+        element("input", "", "", ["type", "file", "tabindex", "-1", "data-files", "", ...multiple, ...accept], noViews),
+        ...children])
+}
 
 export function webButton(props: constRef<ButtonProps>, children: View[]): View {
     const onPress = props.onPress ?? doNothing

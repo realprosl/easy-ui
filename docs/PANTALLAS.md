@@ -102,6 +102,10 @@ página solo enseña lo que le manda y avisa de lo que se pulsa.
   filas se mandan las de alrededor de la elegida.
 - Lo que se dibuja a mano con `host` sale como texto, y si tiene hijos, apilados. Mejor
   componer, o tener ese componente en un fichero para cada pantalla, como los estilos.
+- Los archivos que se pegan, se sueltan sobre la página o se eligen con
+  `FilePicker({ accept? }, …)` suben a una carpeta temporal de este equipo y llegan a
+  `useFiles((files) => …)`, cada uno con `name`, `path` y `size`. Hasta 10 a la vez y 25 MB
+  cada uno. En el terminal `FilePicker` no se ve: lo soltado se pega como una ruta.
 - `Pressable(fn, vista)` hace que se pueda pulsar algo que no es un botón. En el
   terminal no cambia nada.
 - `renderHtml(App)` devuelve el HTML sin servidor, para probar o guardar una página.

@@ -126,6 +126,15 @@ export interface VDividerProps {
     color?: Color;
 }
 
+export interface FilePickerProps {
+    /** Admite varios a la vez (true). */
+    multiple?: boolean;
+    /** Qué tipos ofrece el navegador, p. ej. "image/*". Todos si no se dice. */
+    accept?: string;
+    /** Lo propio de cada pantalla: ver style.ts. */
+    style?: Style[];
+}
+
 export interface ButtonProps {
     onPress?: () => void;
     variant?: Variant;

@@ -14,6 +14,10 @@ import { View, componentView, adopt, invalidate, painted } from "./view"
 import { Renderer } from "./renderer"
 import { signal } from "./signal"
 
+/** Un archivo que llega de la pantalla (en la web: pegado, soltado o elegido). Ya está en
+ *  este equipo, en `path`. */
+export interface PastedFile { name: string; path: string; size: number }
+
 export class Instance {
     id: number
     /** La pantalla en la que está. */
@@ -44,6 +48,7 @@ export class Instance {
     keyNames: string[] = []
     keyHandlers: (() => void)[] = []
     pasteHandlers: ((text: string) => boolean)[] = []
+    fileHandlers: ((files: PastedFile[]) => void)[] = []
     animated: boolean = false
     // Web: lo que hacer cuando el navegador avisa, y si el foco lo tiene un
     // elemento de dentro (un <button>) en vez del componente.
@@ -70,6 +75,7 @@ let never = false
 let keptHandlers: ((k: Key) => boolean)[] = []
 let keptRenders: (() => View)[] = []
 let keptPastes: ((text: string) => boolean)[] = []
+let keptFiles: ((files: PastedFile[]) => void)[] = []
 let keptEvents: ((value: string) => void)[] = []
 
 /**
@@ -220,6 +226,7 @@ function run(target: rc<Instance>): void {
     inst.keyNames = []
     inst.keyHandlers = []
     inst.pasteHandlers = []
+    inst.fileHandlers = []
     inst.eventHandlers = []
     inst.ownFocus = false
     inst.animated = false
@@ -514,6 +521,17 @@ export function usePaste(handler: (text: string) => boolean): void {
 }
 
 /**
+ * Recibe los archivos que llegan de la pantalla. En la web, los que se pegan, se sueltan
+ * sobre la página o se eligen con `FilePicker`; en el terminal no llega ninguno (allí lo
+ * soltado se pega como una ruta: ver `usePaste`).
+ */
+export function useFiles(handler: (files: PastedFile[]) => void): void {
+    let inst: rc<Instance> = current()
+    if (never) { keptFiles.push(handler) }
+    inst.fileHandlers.push(handler)
+}
+
+/**
  * Hace enfocable el componente. `handler` recibe las teclas cuando tiene el
  * foco y devuelve true si las consumió. Devuelve si tiene el foco ahora.
  */
@@ -619,7 +637,7 @@ function collectInstance(root: rc<Root>, inst: rc<Instance>, reachable: boolean)
         r.focusIds.push(inst.id)
         r.focusSlots.push(i)
     }
-    if (inst.keyNames.length > 0 || inst.pasteHandlers.length > 0) { r.keyIds.push(inst.id) }
+    if (inst.keyNames.length > 0 || inst.pasteHandlers.length > 0 || inst.fileHandlers.length > 0) { r.keyIds.push(inst.id) }
 }
 
 // Recorre lo que se ve, en el orden en que se ve: quién puede tener el foco,
@@ -773,8 +791,22 @@ export function dispatchPaste(root: rc<Root>, text: string): boolean {
 }
 
 function addKeys(out: string[], inst: rc<Instance>): string[] {
-    const added = inst.pasteHandlers.length > 0 ? [...inst.keyNames, "paste"] : inst.keyNames
+    const pastes = inst.pasteHandlers.length > 0 ? [...inst.keyNames, "paste"] : inst.keyNames
+    const added = inst.fileHandlers.length > 0 ? [...pastes, "files"] : pastes
     return [...out, ...added.filter((name: string): boolean => !out.includes(name))]
+}
+
+/** Los archivos, al primer useFiles que se vea. Devuelve si alguno los ha recibido. */
+export function dispatchFiles(root: rc<Root>, files: PastedFile[]): boolean {
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
+        if (found !== undefined && found.fileHandlers.length > 0) {
+            const handler = found.fileHandlers[0]
+            handler(files)
+            return true
+        }
+    }
+    return false
 }
 
 /** Las teclas que atiende ahora algún useKey, y "paste" si hay un usePaste. */

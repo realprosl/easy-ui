@@ -270,6 +270,7 @@ además `style`.
 | `Select({ label, options, width?, selected?, bind?, onChange?, maxVisible? })` | |
 | `TextInput({ width?, value?, bind?, onChange?, onSubmit?, placeholder?, label?, mask?, maxLength? })` | Con `label`, en una caja. ctrl+a/e/u/k/w. Lo pegado entra en una línea. |
 | `Tabs({ labels, active, width?, onChange? })` | Sin `onChange` solo se dibuja. |
+| `FilePicker({ multiple?, accept? }, …hijos)` | Solo en la web; los archivos llegan a `useFiles`. |
 
 **Datos.** Selección, scroll y orden los llevan ellos.
 

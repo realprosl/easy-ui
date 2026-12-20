@@ -3,7 +3,7 @@
 // (html/renderer.ts) con HTML. El resto de componentes se compone con ellas.
 import { BgColor } from "../colors"
 import { View } from "./view"
-import { TextStyle, ParagraphProps, ColumnProps, RowProps, FitProps, SpreadProps, BoxProps, DividerProps, VDividerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps, ScrollViewProps, ListProps, LogViewProps, TableProps, TreeProps, ProgressBarProps, MeterProps, SpinnerProps, SparklineProps, BarChartProps, ColumnChartProps, LabelProps, AlertProps } from "../props"
+import { TextStyle, ParagraphProps, ColumnProps, RowProps, FitProps, SpreadProps, BoxProps, DividerProps, VDividerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps, ScrollViewProps, ListProps, LogViewProps, TableProps, TreeProps, ProgressBarProps, MeterProps, SpinnerProps, SparklineProps, BarChartProps, ColumnChartProps, LabelProps, AlertProps, FilePickerProps } from "../props"
 
 export interface Renderer {
     /** "tui", "web"… La misma que devuelven los estilos. */
@@ -38,6 +38,7 @@ export interface Renderer {
     select(props: constRef<SelectProps>): View;
     textInput(props: constRef<TextInputProps>): View;
     tabs(props: constRef<TabsProps>): View;
+    filePicker(props: constRef<FilePickerProps>, children: View[]): View;
 
     // Datos.
     scrollView(props: constRef<ScrollViewProps>, rows: constRef<View[]>): View;

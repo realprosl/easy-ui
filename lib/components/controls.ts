@@ -3,7 +3,7 @@
 //
 //   const activo = useSignal(false)
 //   Checkbox({ bind: activo }, Text("Activo"))
-import { ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps } from "../props"
+import { FilePickerProps, ButtonProps, CheckboxProps, SwitchProps, SliderProps, RadioGroupProps, SelectProps, TextInputProps, TabsProps } from "../props"
 import { View } from "../core/view"
 import { activeRoot } from "../core/component"
 
@@ -15,6 +15,16 @@ import { activeRoot } from "../core/component"
  */
 export function Button(props: ButtonProps, ...children: View[]): View {
     return activeRoot().renderer[0].button(props, children)
+}
+
+/**
+ * Un botón para elegir archivos. Llegan al `useFiles` de la pantalla. En el terminal no se
+ * ve: allí se suelta el fichero en la ventana.
+ *
+ *   FilePicker({ accept: "image/*" }, Text("Adjuntar"))
+ */
+export function FilePicker(props: FilePickerProps, ...children: View[]): View {
+    return activeRoot().renderer[0].filePicker(props, children)
 }
 
 /** Casilla: espacio o enter la alterna. Los hijos son la etiqueta. */

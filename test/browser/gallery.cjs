@@ -55,6 +55,28 @@ function check(name, ok, got) {
   check("casilla e interruptor van a la vez", !(await page.getByRole("checkbox", { name: "Avisos" }).first().isChecked()), "");
   await shot(page, "controles");
 
+  // Archivos: elegidos, pegados y soltados llegan a useFiles con sus bytes.
+  const fs = require("fs"), os = require("os");
+  const big = Buffer.alloc(2500000, 7); big.write("PNG", 1);
+  const sample = os.tmpdir() + "/easy-ui-muestra.bin"; fs.writeFileSync(sample, big);
+  await page.locator("input[type=file]").setInputFiles(sample);
+  await page.getByRole("tab", { name: "Datos" }).click();
+  await page.waitForSelector("text=archivo: easy-ui-muestra.bin (2500000 bytes)", { timeout: 15000 });
+  check("un archivo grande sube entero, en trozos", true);
+  await page.getByRole("tab", { name: "Controles" }).click();
+  await pause(page);
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.items.add(new File(["hola"], "nota ../x.txt"));
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+    const drop = new DataTransfer(); drop.items.add(new File(["ab"], "soltado.png"));
+    document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: drop, bubbles: true, cancelable: true }));
+  });
+  await page.getByRole("tab", { name: "Datos" }).click();
+  await page.waitForSelector("text=archivo: soltado.png (2 bytes)", { timeout: 10000 });
+  check("pegado y soltado también", (await text()).includes("archivo: nota ../x.txt (4 bytes)"), await text());
+  await page.getByRole("tab", { name: "Controles" }).click();
+  await pause(page);
+
   // Atajos y diálogos
   await name.focus();
   await name.press("p");

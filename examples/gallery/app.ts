@@ -1,6 +1,6 @@
 // Todos los componentes, para verlos en el terminal y en la web con el mismo código.
 // Solo importa de easy-ui/ui y de `estilos`, que se elige al compilar.
-import { View, component, signal, computed, useSignal, useKey, exit, setTheme, theme, darkTheme, lightTheme, toast, FILL, percent, Text, Heading, Muted, Paragraph, Empty, Lines, Column, Row, Box, Panel, Spread, Divider, Layers, Button, Checkbox, Switch, Slider, RadioGroup, Select, TextInput, Tabs, List, Table, Tree, LogView, KeyValue, ProgressBar, Meter, Gauge, Spinner, Sparkline, BarChart, ColumnChart, Badge, Tag, Pill, Avatar, Kbd, KeyHints, Dots, Alert, Header, StatusBar, Breadcrumb, ConfirmDialog, CommandPalette, Toasts } from "easy-ui/ui"
+import { View, PastedFile, useFiles, FilePicker, component, signal, computed, useSignal, useKey, exit, setTheme, theme, darkTheme, lightTheme, toast, FILL, percent, Text, Heading, Muted, Paragraph, Empty, Lines, Column, Row, Box, Panel, Spread, Divider, Layers, Button, Checkbox, Switch, Slider, RadioGroup, Select, TextInput, Tabs, List, Table, Tree, LogView, KeyValue, ProgressBar, Meter, Gauge, Spinner, Sparkline, BarChart, ColumnChart, Badge, Tag, Pill, Avatar, Kbd, KeyHints, Dots, Alert, Header, StatusBar, Breadcrumb, ConfirmDialog, CommandPalette, Toasts } from "easy-ui/ui"
 import { card, quiet } from "estilos"
 
 const tab = signal(0)
@@ -18,6 +18,7 @@ const colors: string[] = ["Rojo", "Verde", "Azul"]
 function note(text: string): void { log.set([...log.peek(), text]) }
 
 function Controls(): View {
+    useFiles((files: PastedFile[]) => { for (const f of files) { note(`archivo: ${f.name} (${f.size} bytes)`) } })
     return Row({ gap: 2 },
         Box({ title: "Campos", gap: 1, width: percent(50), style: card },
             TextInput({ bind: name, label: "Nombre", onSubmit: (text: string) => { note("nombre: " + text); toast("Guardado", "success") } }),
@@ -30,6 +31,7 @@ function Controls(): View {
         Box({ title: "Botones", gap: 1, width: FILL, style: card },
             Row({}, Button({ onPress: () => { note("guardar") } }, Text("Guardar")), Button({ variant: "danger", onPress: () => { dialog.set("borrar") } }, Text("Borrar…")), Button({ disabled: true }, Text("No disponible"))),
             Button({ ghost: true, onPress: () => { dialog.set("comandos") } }, Text("Comandos (p)")),
+            FilePicker({}, Text("Adjuntar…")),
             Button({ ghost: true, onPress: () => { setTheme(theme().name == "dark" ? lightTheme : darkTheme) } }, Text("Cambiar el tema")),
             Divider({ label: "Texto" }),
             Paragraph({}, "Este párrafo no dice su ancho: ocupa el sitio que le toca y se ajusta solo, en el terminal y en el navegador."),

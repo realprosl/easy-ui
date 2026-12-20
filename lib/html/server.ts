@@ -9,11 +9,12 @@
 import net, { Socket, Server } from "estatic:net"
 import process from "estatic:process"
 import { spawnSync } from "estatic:child_process"
+import { appendFileSync, rmSync, statSync } from "estatic:fs"
 import { jsonEscape } from "estatic:json"
 import { parseInt } from "estatic:number"
 import { makeKey, Key } from "../keys"
 import { View, settleFluid } from "../core/view"
-import { Root, openRoot, closeRoot, viewsOf, isCovered, focusOn, dispatchKey, dispatchShortcut, dispatchPaste, dispatchEvent, boundKeys, useDefaultRenderer } from "../core/component"
+import { Root, PastedFile, openRoot, closeRoot, viewsOf, isCovered, dispatchFiles, focusOn, dispatchKey, dispatchShortcut, dispatchPaste, dispatchEvent, boundKeys, useDefaultRenderer } from "../core/component"
 import { update, inRoot, startLoop } from "../core/engine"
 import { Browser } from "./renderer"
 import { markup } from "./markup"
@@ -57,6 +58,10 @@ class Session {
     shown: Map<number, string> = new Map<number, string>()
     /** Componentes que hay que mandar aunque no hayan cambiado. */
     forced: number[] = []
+    /** Cuántos trozos lleva cada archivo que sube ("subida.archivo"); -1 si falló. */
+    parts: Map<string, number> = new Map<string, number>()
+    /** Lo que ha subido en total, en base64, para no llenar el disco. */
+    uploaded: number = 0
 
     constructor(id: string, socket: Socket) {
         this.id = id
@@ -101,6 +106,8 @@ function endSession(id: string): void {
     if (found === undefined) { return }
     let s: rc<Session> = found
     sessions.delete(id)
+    // Lo que se quedó a medio subir.
+    for (const [key, n] of s.parts) { rmSync(partPath(id, key)) }
     if (s.root.length > 0) { closeRoot(s.root[0]) }
     s.socket.end()
 }
@@ -230,10 +237,83 @@ function attend(session: rc<Session>, message: string): void {
     }
     if (kind == "key") { inRoot(root, () => { dispatchKey(root, keyFrom(value)) }) }
     if (kind == "shortcut") { inRoot(root, () => { dispatchShortcut(root, keyFrom(value)) }) }
+    if (kind == "part") { takePart(s, target, value); return }
+    if (kind == "files") { finishUpload(s, target, value); return }
     if (kind == "paste") {
         const id = s.id
         inRoot(root, () => { if (!dispatchPaste(root, value)) { insertLater(id, value) } })
     }
+}
+
+// ── Archivos ────────────────────────────────────────────────────────────
+
+let folder = ""
+let nextFile = 1
+const MAX_UPLOAD = 400 * 1024 * 1024
+
+function uploadsFolder(): string {
+    if (folder != "") { return folder }
+    const made = spawnSync("mktemp", ["-d", "-t", "easy-ui-XXXXXX"])
+    folder = made.status == 0 ? made.stdout.trim() : ""
+    return folder
+}
+
+/** Un nombre que no salga de la carpeta ni lleve nada raro. */
+function safeName(name: string): string {
+    let out = ""
+    for (let i = 0; i < name.length && out.length < 80; i++) {
+        const c = name.charCodeAt(i)
+        const plain = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95 || (c == 46 && out.length > 0)
+        out += plain ? name.charAt(i) : "_"
+    }
+    return out == "" ? "archivo" : out
+}
+
+function partPath(id: string, key: string): string { return uploadsFolder() + "/s" + id + "-" + safeName(key) + ".b64" }
+
+function isBase64(text: constRef<string>): boolean {
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i)
+        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 43 || c == 47 || c == 61)) { return false }
+    }
+    return true
+}
+
+// Un trozo de un archivo: "n\ntotal\nbase64". Solo vale si llega en su orden.
+function takePart(session: rc<Session>, key: string, value: string): void {
+    let s: rc<Session> = session
+    const p = value.split("\n")
+    if (p.length < 3 || uploadsFolder() == "") { return }
+    const have = s.parts.get(key) ?? 0
+    if (parseInt(p[0]) != have || s.uploaded + p[2].length > MAX_UPLOAD || !isBase64(p[2])) { s.parts.set(key, -1); return }
+    const written = appendFileSync(partPath(s.id, key), p[2])
+    s.parts.set(key, written.isOk() ? have + 1 : -1)
+    s.uploaded = s.uploaded + p[2].length
+}
+
+// Fin de una subida: "índice\tnombre" por archivo ("x" si no se pudo leer). Decodifica los
+// completos y se los da a useFiles.
+function finishUpload(session: rc<Session>, upload: string, value: string): void {
+    let s: rc<Session> = session
+    let files: PastedFile[] = []
+    for (const line of value.split("\n")) {
+        const tab = line.indexOf("\t")
+        if (tab < 0 || line.startsWith("x")) { continue }
+        const key = upload + "." + line.slice(0, tab)
+        const source = partPath(s.id, key)
+        const target = uploadsFolder() + "/" + numberToString(nextFile) + "-" + safeName(line.slice(tab + 1))
+        nextFile = nextFile + 1
+        const complete = (s.parts.get(key) ?? 0) > 0 && spawnSync("/bin/sh", ["-c", "base64 -d < \"$1\" > \"$2\"", "sh", source, target]).status == 0
+        rmSync(source)
+        s.parts.delete(key)
+        if (!complete) { rmSync(target); continue }
+        const info = statSync(target)
+        files.push({ name: line.slice(tab + 1), path: target, size: info.isOk() ? info.value().size : 0 })
+    }
+    if (files.length == 0 || s.root.length == 0) { return }
+    const root = s.root[0]
+    const given = files
+    inRoot(root, () => { dispatchFiles(root, given) })
 }
 
 function insertLater(id: string, text: string): void {
