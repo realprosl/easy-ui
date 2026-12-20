@@ -9,7 +9,7 @@
 import net, { Socket, Server } from "estatic:net"
 import process from "estatic:process"
 import { spawnSync } from "estatic:child_process"
-import { appendFileSync, rmSync, statSync } from "estatic:fs"
+import { appendFileSync, mkdirSync, rmSync, statSync } from "estatic:fs"
 import { jsonEscape } from "estatic:json"
 import { parseInt } from "estatic:number"
 import { makeKey, Key } from "../keys"
@@ -301,8 +301,11 @@ function finishUpload(session: rc<Session>, upload: string, value: string): void
         if (tab < 0 || line.startsWith("x")) { continue }
         const key = upload + "." + line.slice(0, tab)
         const source = partPath(s.id, key)
-        const target = uploadsFolder() + "/" + numberToString(nextFile) + "-" + safeName(line.slice(tab + 1))
+        // Cada uno en su carpeta, para que conserve su nombre.
+        const place = uploadsFolder() + "/" + numberToString(nextFile)
         nextFile = nextFile + 1
+        mkdirSync(place, { recursive: true })
+        const target = place + "/" + safeName(line.slice(tab + 1))
         const complete = (s.parts.get(key) ?? 0) > 0 && spawnSync("/bin/sh", ["-c", "base64 -d < \"$1\" > \"$2\"", "sh", source, target]).status == 0
         rmSync(source)
         s.parts.delete(key)
