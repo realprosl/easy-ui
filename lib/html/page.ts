@@ -14,7 +14,8 @@ ui-c.ui-focusable{display:block}
 .ui-row.ui-fill{flex-wrap:nowrap}
 .ui-middle{align-items:center}
 .ui-col>*,.ui-row>*,.ui-col>ui-c>*,.ui-row>ui-c>*{flex-shrink:0;max-width:100%}
-.ui-fill{width:100%;min-width:0;flex-shrink:1!important}
+.ui-fill{width:100%;min-width:0}
+.ui-row>.ui-fill,.ui-row>ui-c>.ui-fill{flex-shrink:1!important}
 .ui-grow{flex:1 1 0;min-width:0}
 .ui-text{white-space:pre-wrap;min-height:1lh;overflow-wrap:anywhere}
 .ui-wrap{width:auto}

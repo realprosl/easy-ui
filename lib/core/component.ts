@@ -145,6 +145,10 @@ export function enterRoot(root: rc<Root>): rc<Root> {
     return before
 }
 
+/** La pantalla para la que se está pintando: "tui" o "web". Para lo poco que tenga que
+ *  ser distinto del todo; lo demás, en `style`. */
+export function surface(): string { return active.renderer[0].surface() }
+
 /** Las pantallas abiertas. */
 export function openRoots(): rc<Root>[] { return roots.slice(1) }
 

@@ -1,4 +1,4 @@
-// easy-html: easy-ui con el renderizador web. El programa sigue corriendo en su
+// easy-ui con el renderizador web. El programa sigue corriendo en su
 // equipo; el navegador solo enseña la página y avisa de lo que se pulsa.
 //
 //   import { serve } from "easy-ui/html"

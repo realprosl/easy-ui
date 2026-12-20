@@ -10,7 +10,8 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "paths": {
-      "easy-ui/*": ["./*"]
+      "easy-ui/*": ["./*"],
+      "estilos": ["./examples/gallery/styles.tui.ts"]
     }
   },
   "include": ["*.ts", "lib/**/*", "examples/**/*.ts", "test/**/*.ts", "bench/**/*.ts", "types/**/*"]

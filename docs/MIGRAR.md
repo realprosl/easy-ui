@@ -1,4 +1,19 @@
-# Pasar de 0.5.0 a los componentes
+# De easy-tui 0.8 a easy-ui
+
+El repositorio se llama ahora easy-ui. Las versiones de antes no cambian: un proyecto
+con `easy-tui` en su `estatic.config.json` sigue igual hasta que lo actualices.
+
+| Antes | Ahora |
+|---|---|
+| `from "easy-tui/tui"` | `from "easy-ui/tui"`, o `"easy-ui/ui"` en los componentes |
+| `useTerminalSize()` | igual; en `easy-ui/ui` se llama `useScreenSize()` |
+| `easy-tui/lib/core/screen`, `app` | `easy-ui/lib/tui/screen`, `app` |
+| `easy-tui/lib/components/layout`… | `easy-ui/lib/tui/layout`…, si usabas lo de dentro |
+
+Lo demás es compatible: los componentes, sus props y lo que pintan son los mismos.
+`width` ya no es obligatorio en ninguno (ver [`PANTALLAS.md`](PANTALLAS.md#anchos)).
+
+# De 0.5.0 a los componentes
 
 Ya no hay dos API. `easy-tui/react` y la de clases y primitivas han desaparecido;
 todo se importa de `easy-tui/tui`.

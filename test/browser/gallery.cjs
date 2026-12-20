@@ -1,6 +1,8 @@
 // La galería en un navegador de verdad. Necesita Node y Playwright:
 //
-//   node test/browser/gallery.cjs "$(./examples/gallery/build/web 8125 …)"   (ver README)
+//   cd examples/gallery && etsc build web.ts --config estatic.web.json --release
+//   ./build/web 8125          (en otro terminal; enseña la dirección)
+//   node test/browser/gallery.cjs "http://127.0.0.1:8125/?t=…"
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright");
 const url = process.argv[2];
 const shots = process.env.SHOTS;

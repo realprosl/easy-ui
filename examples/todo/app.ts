@@ -1,4 +1,4 @@
-import { View, component, useSignal, useStore, useKey, exit, Box, Text, Muted, Button, Checkbox, TextInput, Column, Row } from "easy-ui/tui"
+import { View, component, useSignal, useStore, useKey, exit, Box, Text, Muted, Button, Checkbox, TextInput, Column, Row } from "easy-ui/ui"
 import { app, addTask, toggleTask, removeTask, AppState, Task } from "./store"
 
 // Sin props de estado: el formulario tiene el suyo y escribe en el store.

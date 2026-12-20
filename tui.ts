@@ -1,4 +1,4 @@
-// easy-tui: easy-ui con el renderizador de terminal.
+// easy-ui con el renderizador de terminal.
 //
 //   import { mount, useState, Column, Button, Text } from "easy-ui/tui"
 //

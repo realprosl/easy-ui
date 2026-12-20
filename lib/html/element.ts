@@ -12,6 +12,8 @@ export interface WebStyle {
     title?: string;
     /** Una sombra suave. */
     shadow?: boolean;
+    /** Con scroll propio, y sigue el final mientras no te muevas (una conversación). */
+    follow?: boolean;
 }
 
 /** Estilo de la web: `style: [new Web({ className: "tarjeta", shadow: true })]`. */
@@ -31,6 +33,7 @@ export class Web {
         if (s.id !== undefined) { look.set("id", s.id) }
         if (s.title !== undefined) { look.set("title", s.title) }
         if (s.shadow ?? false) { look.add("class", "ui-shadow", " ") }
+        if (s.follow ?? false) { look.add("class", "ui-scroll", " "); look.set("follow", "1") }
     }
 }
 
@@ -58,7 +61,8 @@ function extraFor(styles: Style[] | undefined): rc<Element> {
     const look = lookFor(styles, "web")
     const id: string[] = look.has("id") ? ["id", look.get("id", "")] : []
     const title: string[] = look.has("title") ? ["title", look.get("title", "")] : []
-    const extra: rc<Element> = new Element("", look.get("class", ""), look.get("css", ""), [...id, ...title], "")
+    const follow: string[] = look.has("follow") ? ["data-follow", ""] : []
+    const extra: rc<Element> = new Element("", look.get("class", ""), look.get("css", ""), [...id, ...title, ...follow], "")
     return extra
 }
 
