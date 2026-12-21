@@ -1,11 +1,13 @@
 // Pruebas sin terminal: `render` monta un componente en memoria, `sendInput`
 // simula teclas y `flush` aplica los cambios hechos desde fuera.
 import process from "estatic:process"
-import { render, sendInput } from "easy-tui/tui"
+import { render, sendInput } from "easy-ui/tui"
 import { App } from "../examples/todo/app"
 import { check, plain, failed } from "./check"
 import { testEngine } from "./engine"
 import { testWidgets } from "./widgets"
+import { testStylesAndWidths } from "./styles"
+import { testHtml } from "./html"
 
 // El ejemplo de tareas de principio a fin.
 function testTodo(): void {
@@ -24,5 +26,7 @@ function testTodo(): void {
 testEngine()
 testWidgets()
 testTodo()
+testStylesAndWidths()
+testHtml()
 print(failed() == 0 ? "TODO BIEN" : numberToString(failed()) + " fallos")
 process.exit(failed() == 0 ? 0 : 1)

@@ -1,0 +1,126 @@
+# Terminal y web con el mismo código
+
+## Cómo se reparte
+
+```
+app.ts            componentes, estado y lógica      importa de easy-ui/ui
+styles.tui.ts     estilos del terminal              importa de easy-ui/tui
+styles.web.ts     estilos de la web                 importa de easy-ui/html
+tui.ts  web.ts    un arranque para cada una
+```
+
+Los componentes importan de `estilos`, y al compilar se dice cuál es:
+
+```ts
+import { card } from "estilos"
+Box({ title: "Permiso", style: card }, Text("¿Ejecutar?"))
+```
+
+```sh
+etsc build tui.ts --alias estilos ./styles.tui.ts
+etsc build web.ts --alias estilos ./styles.web.ts
+```
+
+Así el programa de terminal no lleva nada de la web, ni al revés. `examples/gallery`
+está hecho de esta forma. Para un programa con las dos a la vez, pon los dos estilos
+en la misma lista y llama a `serve` y a `mount`: enseñan lo mismo, cada una con su
+foco y su estado local, y las señales y los stores de fuera son comunes.
+
+## Estilos
+
+Lo que significa lo mismo en todas partes son props normales: `title`, `gap`,
+`variant`, `bold`, `onPress`. Lo que es solo de una pantalla va en `style`, una lista
+de objetos con una función común y, cada uno, sus atributos:
+
+```ts
+Box({ title: "Permiso", style: [
+    new Tui({ border: "double" }),
+    new Web({ className: "tarjeta", shadow: true })
+] }, …)
+```
+
+| | |
+|---|---|
+| `Tui` | `color` `bgcolor` `bold` `dim` `italic` `underline` `inverse` `strike` `width` `height`, y en `Box` y `Panel` `border` `borderColor` `paddingX` `paddingY` |
+| `Web` | `className` `css` `id` `title` `shadow` `follow` (con scroll, y sigue el final) |
+
+Cada renderizador aplica los suyos y se salta los demás; si hay varios, gana el
+último. `new Tui({ className: … })` no compila. El CSS de las clases va en
+`serve(App, { css: "…" })`.
+
+Para lo poco que tenga que ser distinto del todo, `surface()` dice para cuál se está
+pintando (`"tui"` o `"web"`): `surface() == "web" ? Button(…) : Text("[y] sí")`.
+
+Para otra pantalla basta una clase que cumpla `Style`, sin tocar la librería:
+
+```ts
+class Printer {
+    paper: string
+    constructor(paper: string) { this.paper = paper }
+    surface(): string { return "papel" }
+    apply(look: rc<Look>): void { look.set("paper", this.paper) }
+}
+```
+
+y su renderizador, que es una clase que cumple `Renderer` (`lib/core/renderer.ts`).
+
+## Anchos
+
+| | Terminal | Web |
+|---|---|---|
+| `width: 40` | 40 columnas | `40ch` |
+| `width: FILL` | el sitio que haya | `100%`, o su parte de la fila |
+| `width: percent(50)` | la mitad de ese sitio | `50%` |
+| sin `width` | depende del componente | igual |
+
+Sin `width`, `Column` y `Box` miden lo que su contenido, y ocupan el sitio si lo
+ocupa algo de dentro. `TextInput`, `List`, `Table`, `Divider`, `ProgressBar`,
+`Paragraph`, `Tabs`, `Header` y los demás que antes lo exigían ocupan el que haya. En
+un `Row`, los que ocupan sitio se reparten lo que dejan los otros.
+
+`Text(largo, { wrap: true })` se ajusta conservando los espacios (código);
+`Paragraph({}, largo)`, por palabras.
+
+## La web
+
+`serve(App, opciones)` devuelve la dirección. El programa sigue en su equipo: la
+página solo enseña lo que le manda y avisa de lo que se pulsa.
+
+| Opción | |
+|---|---|
+| `port` (8080) `host` ("127.0.0.1") | Dónde escucha. |
+| `title` `lang` `css` | De la página. |
+| `token` | La clave de la dirección. Sin decirla se inventa una; `""` la quita. |
+| `hosts` | Otros nombres con los que se llega, p. ej. `"equipo.local:8080"`. |
+
+- Cada ventana tiene su estado local y su foco. Al cerrarla se ejecutan sus
+  `useUnmount`; si se corta la conexión se vuelve a conectar sola y empieza de nuevo.
+- `useKey` y `useFocus` funcionan igual. Una letra escrita en un campo no es un atajo.
+  Las teclas que se queda el navegador (ctrl+w, ctrl+t) no llegan.
+- `exit()` cierra la ventana de quien lo pulsa, no el programa.
+- En las listas y tablas, un clic elige y otro sobre la elegida la abre. Con más de 400
+  filas se mandan las de alrededor de la elegida.
+- Lo que se dibuja a mano con `host` sale como texto, y si tiene hijos, apilados. Mejor
+  componer, o tener ese componente en un fichero para cada pantalla, como los estilos.
+- Los archivos que se pegan, se sueltan sobre la página o se eligen con
+  `FilePicker({ accept? }, …)` suben a una carpeta temporal de este equipo y llegan a
+  `useFiles((files) => …)`, cada uno con `name`, `path` y `size`. Hasta 10 a la vez y 25 MB
+  cada uno. En el terminal `FilePicker` no se ve: lo soltado se pega como una ruta.
+- `Pressable(fn, vista)` hace que se pueda pulsar algo que no es un botón. En el
+  terminal no cambia nada.
+- `renderHtml(App)` devuelve el HTML sin servidor, para probar o guardar una página.
+
+### Seguridad
+
+Quien abre la página **maneja el programa**, con los permisos de quien lo lanzó. Por
+eso escucha solo en este equipo, pide una clave y rechaza lo que venga de otra web o
+con otro nombre de servidor. Los textos se escapan siempre, y la página no puede cargar
+ni ejecutar nada de fuera.
+
+No lleva cifrado. Para usarlo desde otro equipo, un túnel es lo más sencillo:
+
+```sh
+ssh -L 8080:127.0.0.1:8080 equipo
+```
+
+Con `host: "0.0.0.0"` lo ve toda la red, y la clave viaja sin cifrar.

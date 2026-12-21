@@ -1,4 +1,4 @@
-# Tutorial de easy-tui
+# Tutorial de easy-ui
 
 1. [Componentes](#1-componentes)
 2. [Estado: señales](#2-estado-señales)
@@ -14,13 +14,16 @@
 12. [Cómo funciona por dentro](#12-cómo-funciona-por-dentro)
 13. [Particularidades del dialecto](#13-particularidades-del-dialecto)
 
+Los ejemplos son del terminal. En la web es igual cambiando `mount` por `serve`; lo que
+tiene de suyo cada pantalla está en [`PANTALLAS.md`](PANTALLAS.md).
+
 ## 1. Componentes
 
 Un componente es una función que devuelve una `View`. Se compone anidando: las
 props primero, los hijos después.
 
 ```ts
-import { View, Box, Column, Row, Text, Button, mount } from "easy-tui/tui"
+import { View, Box, Column, Row, Text, Button, mount } from "easy-ui/tui"
 
 function Saludo(nombre: string): View {
     return Text(`Hola, ${nombre}`, { bold: true })
@@ -222,15 +225,17 @@ cualquier sitio.
 
 ## 8. Referencia de componentes
 
-`?` = opcional. `…hijos` son vistas.
+`?` = opcional. `…hijos` son vistas. Sin `width`, los que lo aceptan ocupan el sitio que
+haya, salvo `Column`, `Box` y `Button`, que miden lo que su contenido. Casi todos aceptan
+además `style`.
 
 **Texto**
 
 | | |
 |---|---|
-| `Text(texto \| () => texto, estilo?)` | `color` `bgcolor` `bold` `dim` `italic` `underline` `inverse` `strike` |
+| `Text(texto \| () => texto, estilo?)` | `color` `bgcolor` `bold` `dim` `italic` `underline` `inverse` `strike` `wrap` |
 | `Heading(texto)` `Muted(texto)` `Kbd(tecla)` | |
-| `Paragraph({ width, align?, color?, bold?, italic? }, texto)` | Ajusta las líneas. |
+| `Paragraph({ width?, align?, color?, bold?, italic? }, texto)` | Ajusta las líneas. |
 | `Lines(string[])` | Líneas ya hechas, con o sin ANSI. |
 | `Empty()` | Nada; los contenedores no le dejan hueco. |
 
@@ -245,10 +250,11 @@ cualquier sitio.
 | `Fit({ width?, height?, align?, valign? }, …hijos)` | Tamaño exacto. |
 | `Center({ width?, height? }, …hijos)` | Por defecto, en la pantalla. |
 | `Screen(…hijos)` | Ocupa la pantalla. |
-| `Spread({ width }, izquierda, derecha)` | |
+| `Spread({ width? }, izquierda, derecha)` | |
 | `Surface(fondo, …hijos)` | |
 | `Layers(base, …encima)` | |
-| `Divider({ width, label?, align?, char?, color? })` `VDivider({ height, color? })` | |
+| `Pressable(fn, vista)` | Se puede pulsar en la web. |
+| `Divider({ width?, label?, align?, char?, color? })` `VDivider({ height, color? })` | |
 
 `split(total, [1, 2])` reparte un ancho por pesos.
 
@@ -259,33 +265,34 @@ cualquier sitio.
 | `Button({ onPress?, variant?, width?, disabled?, ghost? }, …hijos)` | |
 | `Checkbox({ checked?, bind?, onChange? }, …etiqueta)` | |
 | `Switch({ on?, bind?, onChange? }, …etiqueta)` | |
-| `Slider({ label, width, value?, bind?, onChange?, min?, max?, step? })` | |
+| `Slider({ label, width?, value?, bind?, onChange?, min?, max?, step? })` | |
 | `RadioGroup({ options, selected?, bind?, onChange? })` | |
-| `Select({ label, options, width, selected?, bind?, onChange?, maxVisible? })` | |
-| `TextInput({ width, value?, bind?, onChange?, onSubmit?, placeholder?, label?, mask?, maxLength? })` | Con `label`, en una caja. ctrl+a/e/u/k/w. Lo pegado entra en una línea. |
-| `Tabs({ labels, active, width, onChange? })` | Sin `onChange` solo se dibuja. |
+| `Select({ label, options, width?, selected?, bind?, onChange?, maxVisible? })` | |
+| `TextInput({ width?, value?, bind?, onChange?, onSubmit?, placeholder?, label?, mask?, maxLength? })` | Con `label`, en una caja. ctrl+a/e/u/k/w. Lo pegado entra en una línea. |
+| `Tabs({ labels, active, width?, onChange? })` | Sin `onChange` solo se dibuja. |
+| `FilePicker({ multiple?, accept? }, …hijos)` | Solo en la web; los archivos llegan a `useFiles`. |
 
 **Datos.** Selección, scroll y orden los llevan ellos.
 
 | | |
 |---|---|
-| `List({ items, width, height, details?, checked?, onToggle?, onSelect?, onActivate? })` | |
-| `Table({ columns, rows, width, height, onActivate?, onHighlight? })` | `s` y `S` ordenan. |
-| `Tree({ nodes, width, height, onActivate? })` | `nodes`: `{ label, depth, expanded? }` en orden. |
-| `LogView({ lines, width, height })` | Sigue el final si no te mueves. |
-| `KeyValue({ pairs, width, keyWidth? })` | |
-| `BarChart({ items, width })` `ColumnChart({ values, height, color?, gap? })` `Sparkline({ values, width, color? })` | |
+| `List({ items, width?, height, details?, checked?, onToggle?, onSelect?, onActivate? })` | |
+| `Table({ columns, rows, width?, height, onActivate?, onHighlight? })` | `s` y `S` ordenan. |
+| `Tree({ nodes, width?, height, onActivate? })` | `nodes`: `{ label, depth, expanded? }` en orden. |
+| `LogView({ lines, width?, height })` | Sigue el final si no te mueves. |
+| `KeyValue({ pairs, width?, keyWidth? })` | |
+| `BarChart({ items, width? })` `ColumnChart({ values, height, color?, gap? })` `Sparkline({ values, width?, color? })` | |
 
 **Estado y marco**
 
 | | |
 |---|---|
-| `ProgressBar({ value, width, variant?, color?, showPercent? })` | `value` de 0 a 1. |
-| `Meter({ value, segments?, variant? })` `Gauge({ label, value, width, warnAt?, dangerAt? })` | |
+| `ProgressBar({ value, width?, variant?, color?, showPercent? })` | `value` de 0 a 1. |
+| `Meter({ value, segments?, variant? })` `Gauge({ label, value, width?, warnAt?, dangerAt? })` | |
 | `Spinner({ label?, kind?, variant?, intervalMs? })` | `dots` `line` `arc` `bounce` `pulse` `moon` |
 | `Badge({ variant? }, …hijos)` `Tag(…)` `Pill(…)` `Avatar({ name, variant? })` | |
 | `KeyHints({ hints, width? })` `Dots({ count, active })` `Scrollbar({ total, visible, offset })` | |
-| `Header({ title, width }, …derecha)` `StatusBar({ width, right? }, …izquierda)` `Breadcrumb({ items, width? })` | |
+| `Header({ title, width? }, …derecha)` `StatusBar({ width?, right? }, …izquierda)` `Breadcrumb({ items, width? })` | |
 
 **Diálogos**
 
@@ -294,7 +301,7 @@ cualquier sitio.
 | `Modal({ title?, footer?, width?, variant?, border?, onClose?, anchor? }, …hijos)` | `anchor: "top"` lo pone arriba. |
 | `ConfirmDialog({ title, message, onConfirm, onCancel, confirmLabel?, cancelLabel?, width?, variant? })` | |
 | `CommandPalette({ commands, onChoose, onClose, hints?, width?, maxVisible?, placeholder? })` | |
-| `Alert({ width, variant?, title? }, mensaje)` | |
+| `Alert({ width?, variant?, title? }, mensaje)` | |
 | `Toasts({ width? })` + `toast(mensaje, variante?, ms?)` | |
 
 `variant`: `primary` `success` `warning` `danger` `info` `neutral`.
@@ -325,7 +332,7 @@ Para dibujar a mano, `Lines(string[])`; mide con `visibleWidth`, porque `.length
 cuenta bytes. Si hay que colocar hijos, `host(hijos, pintar)`: `pintar(self)` lee
 los hijos ya pintados con `painted(self.children[i])` (`.lines`, `.width`) y deja
 el resultado en `self.lines` y `self.width`. Todas las líneas deben medir `width`.
-`lib/components/layout.ts` está hecho así.
+`lib/tui/layout.ts` está hecho así. Es solo para el terminal.
 
 ## 11. Probar sin terminal
 
@@ -350,14 +357,17 @@ stripAnsi(linea)
 5. `draw` manda al terminal las líneas que no son las de antes.
 6. Después corren los efectos.
 
+En la web los tres primeros pasos son iguales. Después, `lib/html/` escribe el HTML de
+las instancias que se han repetido y lo manda si ha cambiado.
+
 | Fichero de `lib/core/` | |
 |---|---|
 | `signal.ts` | Señales, `computed` y `effect`. |
 | `store.ts` | Stores. |
-| `view.ts` | Árbol de vistas y pintado. |
-| `component.ts` | Instancias, hooks, foco y teclado. |
-| `screen.ts` | Terminal. |
-| `app.ts` | `mount`, `exit`, `render`. |
+| `view.ts` | Árbol de vistas. |
+| `component.ts` | Instancias, pantallas abiertas, hooks, foco y teclado. |
+| `engine.ts` | El bucle que lo pone todo al día. |
+| `renderer.ts` | Lo que tiene que saber hacer un renderizador. |
 | `call.ts` | Llamadas a closures guardadas. |
 
 Para ir rápido: pon el estado en el componente más pequeño que lo use, usa `bind`

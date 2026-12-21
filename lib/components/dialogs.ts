@@ -1,60 +1,20 @@
 // Alertas, diálogos y avisos temporales.
 import { theme, Variant, variantColor } from "../theme"
-import { View, host, painted } from "../core/view"
+import { AlertProps, ModalProps, ConfirmDialogProps, ToastsProps } from "../props"
+import { variantIcon } from "../logic"
+import { View } from "../core/view"
 import { signal } from "../core/signal"
-import { control, useKey } from "../core/component"
+import { activeRoot, control, useKey } from "../core/component"
 import { Text, Paragraph, Empty } from "./text"
-import { Row, Column, Box, Panel, BorderStyle } from "./layout"
-import { Button } from "./button"
-
-function variantIcon(v: Variant): string {
-    if (v == "success") { return "✔" }
-    if (v == "warning") { return "▲" }
-    if (v == "danger") { return "✖" }
-    if (v == "info") { return "ℹ" }
-    return "●"
-}
-
-export interface AlertProps {
-    width: number;
-    variant?: Variant;
-    title?: string;
-}
+import { Row, Column, Box, Panel } from "./layout"
+import { Button } from "./controls"
 
 /** Aviso con barra lateral, icono y título opcional. */
 export function Alert(props: AlertProps, message: string): View {
-    const t = theme()
-    const variant = props.variant ?? "info"
-    const color = variantColor(variant)
-    const title = props.title ?? ""
-    const body = Paragraph({ width: Math.max(1, props.width - 6), color: title == "" ? t.fg : t.muted }, message)
-    const content = title == "" ? body : Column({}, Text(title, { color: color, bold: true }), body)
-    return host([content], (me: View) => {
-        // La barra acompaña al contenido, que puede ocupar varias líneas.
-        let self: View = me
-        const inner = painted(self.children[0])
-        let out: string[] = []
-        for (let i = 0; i < inner.lines.length; i++) {
-            out.push(color + "▌ " + (i == 0 ? variantIcon(variant) : " ") + "\x1b[0m " + inner.lines[i] + " ")
-        }
-        self.lines = out
-        self.width = inner.width + 5
-    })
+    return activeRoot().renderer[0].alert(props, message)
 }
 
 // ── Diálogos ────────────────────────────────────────────────────────────
-
-export interface ModalProps {
-    title?: string;
-    footer?: string;
-    width?: number;
-    variant?: Variant;
-    border?: BorderStyle;
-    /** Escape. */
-    onClose?: () => void;
-    /** Separa del borde superior en vez de centrarlo ("top"). */
-    anchor?: string;
-}
 
 /**
  * Diálogo, para ponerlo en `Layers` encima de la pantalla: la atenúa y se queda
@@ -77,17 +37,6 @@ export function Modal(props: ModalProps, ...children: View[]): View {
         box.anchor = p.anchor ?? "center"
         return box
     })
-}
-
-export interface ConfirmDialogProps {
-    title: string;
-    message: string;
-    onConfirm: () => void;
-    onCancel: () => void;
-    confirmLabel?: string;
-    cancelLabel?: string;
-    width?: number;
-    variant?: Variant;
 }
 
 /** Pregunta con dos botones; escape cancela. */
@@ -121,10 +70,6 @@ export function toast(message: string, variant: Variant = "info", durationMs: nu
     const added: Toast = { id: id, message: message, variant: variant }
     toasts.set([...toasts.peek(), added])
     setTimeout(() => { toasts.set(toasts.peek().filter((t: Toast): boolean => t.id != id)) }, durationMs)
-}
-
-export interface ToastsProps {
-    width?: number;
 }
 
 /** Los avisos de `toast(...)`, abajo a la derecha. Va en `Layers`. */

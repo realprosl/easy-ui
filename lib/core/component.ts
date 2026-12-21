@@ -11,9 +11,17 @@ import { call, callVoid, outlives } from "./call"
 import { Cell, Signal, Observer, Computed, ComputedCell, computedCell, replaceComputed, disposeObserver, unsubscribeAll, beginTracking, endTracking, requestUpdate, settleComputed, noop } from "./signal"
 import { Store } from "./store"
 import { View, componentView, adopt, invalidate, painted } from "./view"
+import { Renderer } from "./renderer"
+import { signal } from "./signal"
+
+/** Un archivo que llega de la pantalla (en la web: pegado, soltado o elegido). Ya está en
+ *  este equipo, en `path`. */
+export interface PastedFile { name: string; path: string; size: number }
 
 export class Instance {
     id: number
+    /** La pantalla en la que está. */
+    root: number
     segment: string
     parent: number
     depth: number
@@ -40,13 +48,19 @@ export class Instance {
     keyNames: string[] = []
     keyHandlers: (() => void)[] = []
     pasteHandlers: ((text: string) => boolean)[] = []
+    fileHandlers: ((files: PastedFile[]) => void)[] = []
     animated: boolean = false
+    // Web: lo que hacer cuando el navegador avisa, y si el foco lo tiene un
+    // elemento de dentro (un <button>) en vez del componente.
+    eventHandlers: ((value: string) => void)[] = []
+    ownFocus: boolean = false
     // Contexto que había al crearla: hace falta al repetirla sola.
     contextNames: string[] = []
     contextValues: string[] = []
 
-    constructor(id: number, segment: string, parent: number, depth: number, render: () => View, observer: rc<Observer>) {
+    constructor(id: number, root: number, segment: string, parent: number, depth: number, render: () => View, observer: rc<Observer>) {
         this.id = id
+        this.root = root
         this.segment = segment
         this.parent = parent
         this.depth = depth
@@ -61,29 +75,104 @@ let never = false
 let keptHandlers: ((k: Key) => boolean)[] = []
 let keptRenders: (() => View)[] = []
 let keptPastes: ((text: string) => boolean)[] = []
+let keptFiles: ((files: PastedFile[]) => void)[] = []
+let keptEvents: ((value: string) => void)[] = []
+
+/**
+ * Una pantalla: el terminal, o una ventana del navegador. Cada una tiene su árbol,
+ * su foco y su renderizador; las señales y los stores son comunes.
+ */
+export class Root {
+    id: number
+    /** Siempre uno. */
+    renderer: Renderer[]
+    /** La instancia raíz (ninguna mientras se monta). */
+    top: rc<Instance>[] = []
+    /** Enseña lo que haya cambiado. */
+    present: () => void
+    columns: Signal<number>
+    rows: Signal<number>
+    staleIds: number[] = []
+    /** Lo que se ha repetido desde la última vez; solo si `tracks`. */
+    ran: number[] = []
+    tracks: boolean = false
+    treeChanged: boolean = false
+    // Foco.
+    focusIds: number[] = []        // instancia de cada elemento enfocable
+    focusSlots: number[] = []      // cuál de sus useFocus
+    focusIndex: number = 0
+    focusedId: number = -1
+    focusedSlot: number = 0
+    keyIds: number[] = []
+    animatedIds: number[] = []
+    trapView: number = -1          // diálogo que retiene el foco, o -1
+    savedIds: number[] = []        // foco anterior a cada diálogo abierto
+    savedSlots: number[] = []
+    traps: number[] = []
+
+    constructor(id: number, renderer: Renderer[], present: () => void, columns: number, rows: number) {
+        this.id = id
+        this.renderer = renderer
+        this.present = present
+        this.columns = signal<number>(columns)
+        this.rows = signal<number>(rows)
+    }
+}
 
 let nextId = 0
 let nextSlot = 0
+let nextRoot = 1
 let instances: Map<number, rc<Instance>> = new Map<number, rc<Instance>>()
 let running: rc<Instance>[] = []
-let staleIds: number[] = []
 let pendingEffects: (() => void)[] = []
 let contextNames: string[] = []
 let contextValues: string[] = []
 
-// ── Foco ──────────────────────────────────────────────────────────────
-let treeChanged = false
-let focusIds: number[] = []        // instancia de cada elemento enfocable
-let focusSlots: number[] = []      // cuál de sus useFocus
-let focusIndex = 0
-let focusedId = -1
-let focusedSlot = 0
-let keyIds: number[] = []
-let animatedIds: number[] = []
-let trapView = -1                  // diálogo que retiene el foco, o -1
-let savedIds: number[] = []        // foco anterior a cada diálogo abierto
-let savedSlots: number[] = []
-let traps: number[] = []
+// La pantalla número 0 es para lo que se crea fuera de una: ver useDefaultRenderer.
+const noRenderer: Renderer[] = []
+let roots: rc<Root>[] = [new Root(0, noRenderer, noop, 80, 24)]
+// La que se está renderizando o atendiendo.
+let active: rc<Root> = roots[0]
+
+/** El renderizador de lo que se crea fuera de una pantalla. Sin `replace`, solo si
+ *  aún no hay ninguno. */
+export function useDefaultRenderer(renderer: Renderer, replace: boolean): void {
+    let loose: rc<Root> = roots[0]
+    if (replace || loose.renderer.length == 0) { loose.renderer = [renderer] }
+}
+
+/** La pantalla que se está renderizando o atendiendo. */
+export function activeRoot(): rc<Root> { return active }
+
+/** Cambia de pantalla y devuelve la anterior. */
+export function enterRoot(root: rc<Root>): rc<Root> {
+    const before = active
+    active = root
+    return before
+}
+
+/** La pantalla para la que se está pintando: "tui" o "web". Para lo poco que tenga que
+ *  ser distinto del todo; lo demás, en `style`. */
+export function surface(): string { return active.renderer[0].surface() }
+
+/** Las pantallas abiertas. */
+export function openRoots(): rc<Root>[] { return roots.slice(1) }
+
+function rootOf(id: number): rc<Root> {
+    for (let i = 1; i < roots.length; i++) {
+        if (roots[i].id == id) { return roots[i] }
+    }
+    return roots[0]
+}
+
+/** Columnas de la pantalla. Suscribe a quien lo lee. */
+export function screenColumns(): number { return active.columns.get() }
+
+/** Filas de la pantalla. Suscribe a quien lo lee. */
+export function screenRows(): number { return active.rows.get() }
+
+/** Tamaño de la pantalla: [columnas, filas]. El componente se repite si cambia. */
+export function useScreenSize(): [number, number] { return [screenColumns(), screenRows()] }
 
 function markStale(id: number): void {
     const found = instances.get(id)
@@ -91,7 +180,8 @@ function markStale(id: number): void {
     let inst: rc<Instance> = found
     if (inst.stale) { return }
     inst.stale = true
-    staleIds.push(id)
+    let root: rc<Root> = rootOf(inst.root)
+    root.staleIds.push(id)
     requestUpdate()
 }
 
@@ -105,7 +195,7 @@ function createInstance(segment: string, render: () => View): rc<Instance> {
     const observer: rc<Observer> = new Observer(() => { markStale(id) }, noop)
     const depth = running.length == 0 ? 0 : current().depth + 1
     const parent = running.length == 0 ? -1 : current().id
-    let inst: rc<Instance> = new Instance(id, segment, parent, depth, render, observer)
+    let inst: rc<Instance> = new Instance(id, active.id, segment, parent, depth, render, observer)
     inst.contextNames = contextNames
     inst.contextValues = contextValues
     instances.set(id, inst)
@@ -136,6 +226,9 @@ function run(target: rc<Instance>): void {
     inst.keyNames = []
     inst.keyHandlers = []
     inst.pasteHandlers = []
+    inst.fileHandlers = []
+    inst.eventHandlers = []
+    inst.ownFocus = false
     inst.animated = false
     inst.previous = inst.kids
     inst.kids = []
@@ -167,7 +260,9 @@ function run(target: rc<Instance>): void {
     view.children = [content]
     adopt(view)
     invalidate(view)
-    treeChanged = true
+    let root: rc<Root> = active
+    root.treeChanged = true
+    if (root.tracks) { root.ran.push(inst.id) }
 }
 
 function findKid(parent: rc<Instance>, segment: string, hint: number): rc<Instance> | undefined {
@@ -426,6 +521,17 @@ export function usePaste(handler: (text: string) => boolean): void {
 }
 
 /**
+ * Recibe los archivos que llegan de la pantalla. En la web, los que se pegan, se sueltan
+ * sobre la página o se eligen con `FilePicker`; en el terminal no llega ninguno (allí lo
+ * soltado se pega como una ruta: ver `usePaste`).
+ */
+export function useFiles(handler: (files: PastedFile[]) => void): void {
+    let inst: rc<Instance> = current()
+    if (never) { keptFiles.push(handler) }
+    inst.fileHandlers.push(handler)
+}
+
+/**
  * Hace enfocable el componente. `handler` recibe las teclas cuando tiene el
  * foco y devuelve true si las consumió. Devuelve si tiene el foco ahora.
  */
@@ -433,25 +539,88 @@ export function useFocus(handler: (k: Key) => boolean): boolean {
     let inst: rc<Instance> = current()
     if (never) { keptHandlers.push(handler) }
     inst.focusHandlers.push(handler)
-    return inst.id == focusedId && inst.focusHandlers.length - 1 == focusedSlot
+    return inst.id == active.focusedId && inst.focusHandlers.length - 1 == active.focusedSlot
 }
 
-function setFocus(id: number, slot: number): void {
-    if (id == focusedId && slot == focusedSlot) { return }
-    const before = focusedId
-    focusedId = id
-    focusedSlot = slot
+function setFocus(root: rc<Root>, id: number, slot: number): void {
+    let r: rc<Root> = root
+    if (id == r.focusedId && slot == r.focusedSlot) { return }
+    const before = r.focusedId
+    r.focusedId = id
+    r.focusedSlot = slot
     markStale(before)
     markStale(id)
 }
 
-/** Devuelve el foco al primer elemento enfocable. */
+function firstFocus(root: rc<Root>): void {
+    let r: rc<Root> = root
+    r.focusIndex = 0
+    setFocus(r, -1, 0)
+    r.treeChanged = true
+}
+
+/** Devuelve el foco al primer elemento enfocable (fuera de una pantalla, en todas). */
 export function resetFocus(): void {
-    focusIndex = 0
-    setFocus(-1, 0)
-    treeChanged = true
+    if (active.id != 0) { firstFocus(active) } else { for (const root of openRoots()) { firstFocus(root) } }
     requestUpdate()
 }
+
+/** Pasa el foco a ese elemento, si puede tenerlo. */
+export function focusOn(root: rc<Root>, id: number, slot: number): void {
+    let r: rc<Root> = root
+    const at = findFocus(r, id, slot)
+    if (at < 0) { return }
+    r.focusIndex = at
+    setFocus(r, id, slot)
+}
+
+// ═══ Avisos del navegador ═══════════════════════════════════════════════
+
+/**
+ * Registra qué hacer cuando el navegador avisa y devuelve el nombre del aviso,
+ * para ponerlo en un atributo (ver html/markup.ts). `handler` recibe su valor.
+ */
+export function useEvent(handler: (value: string) => void): string {
+    let inst: rc<Instance> = current()
+    if (never) { keptEvents.push(handler) }
+    inst.eventHandlers.push(handler)
+    return numberToString(inst.id) + "." + numberToString(inst.eventHandlers.length - 1)
+}
+
+/** El nombre del último useFocus, para el elemento de dentro que tendrá el foco. */
+export function useOwnFocus(): string {
+    let inst: rc<Instance> = current()
+    inst.ownFocus = true
+    return numberToString(inst.id) + "." + numberToString(Math.max(0, inst.focusHandlers.length - 1))
+}
+
+/** Atiende un aviso. Si el componente ya no está, no hace nada. */
+export function dispatchEvent(id: number, index: number, value: string): void {
+    const found = instances.get(id)
+    if (found === undefined || index < 0 || index >= found.eventHandlers.length) { return }
+    const handler = found.eventHandlers[index]
+    handler(value)
+}
+
+/** Las vistas de un componente: una, o ninguna si ya no está. */
+export function viewsOf(id: number): View[] {
+    const found = instances.get(id)
+    return found === undefined ? [] : [found.view]
+}
+
+/** Si un componente no se ve, o está dentro de alguno de `ids`. */
+export function isCovered(id: number, ids: constRef<number[]>): boolean {
+    const found = instances.get(id)
+    return found === undefined ? true : isInside(found, ids)
+}
+
+function isInside(inst: rc<Instance>, ids: constRef<number[]>): boolean {
+    if (!inst.shown) { return true }
+    if (inst.parent < 0) { return false }
+    return ids.includes(inst.parent) || isCovered(inst.parent, ids)
+}
+
+export function findInstance(id: number): rc<Instance> | undefined { return instances.get(id) }
 
 /** Mientras el componente la llame, se repite en cada tick (spinners). */
 export function useAnimation(): number {
@@ -460,14 +629,15 @@ export function useAnimation(): number {
     return Date.now()
 }
 
-function collectInstance(inst: rc<Instance>, active: boolean): void {
-    if (inst.animated) { animatedIds.push(inst.id) }
-    if (!active) { return }
+function collectInstance(root: rc<Root>, inst: rc<Instance>, reachable: boolean): void {
+    let r: rc<Root> = root
+    if (inst.animated) { r.animatedIds.push(inst.id) }
+    if (!reachable) { return }
     for (let i = 0; i < inst.focusHandlers.length; i++) {
-        focusIds.push(inst.id)
-        focusSlots.push(i)
+        r.focusIds.push(inst.id)
+        r.focusSlots.push(i)
     }
-    if (inst.keyNames.length > 0 || inst.pasteHandlers.length > 0) { keyIds.push(inst.id) }
+    if (inst.keyNames.length > 0 || inst.pasteHandlers.length > 0 || inst.fileHandlers.length > 0) { r.keyIds.push(inst.id) }
 }
 
 // Recorre lo que se ve, en el orden en que se ve: quién puede tener el foco,
@@ -475,7 +645,8 @@ function collectInstance(inst: rc<Instance>, active: boolean): void {
 //
 // `scope` es el diálogo en el que estamos (-1 fuera). Solo cuenta lo del último
 // diálogo abierto; lo demás no recibe teclas, aunque sigue animándose.
-function collect(v: View, scope: number, wrapper: boolean): void {
+function collect(root: rc<Root>, v: View, scope: number, wrapper: boolean): void {
+    let r: rc<Root> = root
     if (!v.interactive) { return }
     let here = scope
     let wraps = false
@@ -484,20 +655,21 @@ function collect(v: View, scope: number, wrapper: boolean): void {
         wraps = painted(v).trap
         if (wraps && !wrapper) {
             here = v.instance
-            trapView = here
-            focusIds = []
-            focusSlots = []
-            keyIds = []
+            r.trapView = here
+            r.focusIds = []
+            r.focusSlots = []
+            r.keyIds = []
         }
         const found = instances.get(v.instance)
-        if (found !== undefined) { collectInstance(found, here == trapView) }
+        if (found !== undefined) { collectInstance(root, found, here == r.trapView) }
     }
-    for (let i = 0; i < v.children.length; i++) { collect(v.children[i], here, wraps) }
+    for (let i = 0; i < v.children.length; i++) { collect(root, v.children[i], here, wraps) }
 }
 
-function findFocus(id: number, slot: number): number {
-    for (let i = 0; i < focusIds.length; i++) {
-        if (focusIds[i] == id && focusSlots[i] == slot) { return i }
+function findFocus(root: rc<Root>, id: number, slot: number): number {
+    let r: rc<Root> = root
+    for (let i = 0; i < r.focusIds.length; i++) {
+        if (r.focusIds[i] == id && r.focusSlots[i] == slot) { return i }
     }
     return -1
 }
@@ -505,50 +677,52 @@ function findFocus(id: number, slot: number): number {
 // El foco sigue al elemento aunque cambie de posición; si ha desaparecido, pasa
 // al que ocupa su sitio. Al abrir un diálogo va a su primer elemento y al
 // cerrarlo vuelve a donde estaba.
-function settleFocus(root: View): void {
-    const before = trapView
-    trapView = -1
-    focusIds = []
-    focusSlots = []
-    keyIds = []
-    animatedIds = []
-    collect(root, -1, false)
-    if (trapView != before) {
+function settleFocus(root: rc<Root>): void {
+    let r: rc<Root> = root
+    const before = r.trapView
+    r.trapView = -1
+    r.focusIds = []
+    r.focusSlots = []
+    r.keyIds = []
+    r.animatedIds = []
+    collect(root, root.top[0].view, -1, false)
+    if (r.trapView != before) {
         let level = -1
-        for (let i = 0; i < traps.length; i++) {
-            if (traps[i] == trapView) { level = i }
+        for (let i = 0; i < r.traps.length; i++) {
+            if (r.traps[i] == r.trapView) { level = i }
         }
-        if (trapView >= 0 && level < 0) {
-            traps.push(trapView)
-            savedIds.push(focusedId)
-            savedSlots.push(focusedSlot)
-            focusIndex = 0
-            setFocus(-1, 0)
+        if (r.trapView >= 0 && level < 0) {
+            r.traps.push(r.trapView)
+            r.savedIds.push(r.focusedId)
+            r.savedSlots.push(r.focusedSlot)
+            r.focusIndex = 0
+            setFocus(root, -1, 0)
         } else {
-            while (traps.length > level + 1) {
-                const at = findFocus(savedIds[savedIds.length - 1], savedSlots[savedSlots.length - 1])
-                traps.pop()
-                savedIds.pop()
-                savedSlots.pop()
-                if (at >= 0) { setFocus(focusIds[at], focusSlots[at]) }
+            while (r.traps.length > level + 1) {
+                const at = findFocus(root, r.savedIds[r.savedIds.length - 1], r.savedSlots[r.savedSlots.length - 1])
+                r.traps.pop()
+                r.savedIds.pop()
+                r.savedSlots.pop()
+                if (at >= 0) { setFocus(root, r.focusIds[at], r.focusSlots[at]) }
             }
         }
     }
-    if (focusIds.length == 0) { return }
-    const at = findFocus(focusedId, focusedSlot)
+    if (r.focusIds.length == 0) { return }
+    const at = findFocus(root, r.focusedId, r.focusedSlot)
     if (at >= 0) {
-        focusIndex = at
+        r.focusIndex = at
         return
     }
-    if (focusIndex >= focusIds.length) { focusIndex = focusIds.length - 1 }
-    setFocus(focusIds[focusIndex], focusSlots[focusIndex])
+    if (r.focusIndex >= r.focusIds.length) { r.focusIndex = r.focusIds.length - 1 }
+    setFocus(root, r.focusIds[r.focusIndex], r.focusSlots[r.focusIndex])
 }
 
-function moveFocus(delta: number): void {
-    const n = focusIds.length
+function moveFocus(root: rc<Root>, delta: number): void {
+    let r: rc<Root> = root
+    const n = r.focusIds.length
     if (n == 0) { return }
-    focusIndex = (focusIndex + delta + n) % n
-    setFocus(focusIds[focusIndex], focusSlots[focusIndex])
+    r.focusIndex = (r.focusIndex + delta + n) % n
+    setFocus(root, r.focusIds[r.focusIndex], r.focusSlots[r.focusIndex])
 }
 
 function runShortcut(inst: rc<Instance>, k: Key): boolean {
@@ -573,61 +747,114 @@ function runPaste(inst: rc<Instance>, text: string): boolean {
  * Reparte una tecla. Lo pegado pasa antes por usePaste. Prioridad: tab mueve el foco; después el elemento
  * enfocado; después los atajos de useKey; y por último las flechas mueven el foco.
  */
-export function dispatchKey(k: Key): void {
+export function dispatchKey(root: rc<Root>, k: Key): void {
     if (k.name == "tab") {
-        moveFocus(k.shift ? -1 : 1)
+        moveFocus(root, k.shift ? -1 : 1)
         return
     }
     if (k.name == "paste") {
-        for (let i = 0; i < keyIds.length; i++) {
-            const found = instances.get(keyIds[i])
+        for (let i = 0; i < root.keyIds.length; i++) {
+            const found = instances.get(root.keyIds[i])
             if (found !== undefined && runPaste(found, k.ch)) { return }
         }
     }
-    if (focusIndex < focusIds.length) {
-        const found = instances.get(focusIds[focusIndex])
+    if (root.focusIndex < root.focusIds.length) {
+        const found = instances.get(root.focusIds[root.focusIndex])
         if (found !== undefined) {
-            const handler = found.focusHandlers[focusSlots[focusIndex]]
+            const handler = found.focusHandlers[root.focusSlots[root.focusIndex]]
             if (handler(k)) { return }
         }
     }
-    for (let i = 0; i < keyIds.length; i++) {
-        const found = instances.get(keyIds[i])
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
         if (found !== undefined && runShortcut(found, k)) { return }
     }
-    if (k.name == "left" || k.name == "up") { moveFocus(-1); return }
-    if (k.name == "right" || k.name == "down") { moveFocus(1) }
+    if (k.name == "left" || k.name == "up") { moveFocus(root, -1); return }
+    if (k.name == "right" || k.name == "down") { moveFocus(root, 1) }
+}
+
+/** Solo los atajos de useKey, para cuando nada tiene el foco. */
+export function dispatchShortcut(root: rc<Root>, k: Key): void {
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
+        if (found !== undefined && runShortcut(found, k)) { return }
+    }
+}
+
+/** Lo pegado, a los usePaste. Devuelve si alguno se ha quedado con ello. */
+export function dispatchPaste(root: rc<Root>, text: string): boolean {
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
+        if (found !== undefined && runPaste(found, text)) { return true }
+    }
+    return false
+}
+
+function addKeys(out: string[], inst: rc<Instance>): string[] {
+    const pastes = inst.pasteHandlers.length > 0 ? [...inst.keyNames, "paste"] : inst.keyNames
+    const added = inst.fileHandlers.length > 0 ? [...pastes, "files"] : pastes
+    return [...out, ...added.filter((name: string): boolean => !out.includes(name))]
+}
+
+/** Los archivos, al primer useFiles que se vea. Devuelve si alguno los ha recibido. */
+export function dispatchFiles(root: rc<Root>, files: PastedFile[]): boolean {
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
+        if (found !== undefined && found.fileHandlers.length > 0) {
+            const handler = found.fileHandlers[0]
+            handler(files)
+            return true
+        }
+    }
+    return false
+}
+
+/** Las teclas que atiende ahora algún useKey, y "paste" si hay un usePaste. */
+export function boundKeys(root: rc<Root>): string[] {
+    let out: string[] = []
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
+        if (found !== undefined) { out = addKeys(out, found) }
+    }
+    return out
 }
 
 // ═══ Motor ══════════════════════════════════════════════════════════════
 
-/** Monta `app` como raíz y devuelve su instancia. */
-export function mountRoot(app: () => View): rc<Instance> {
-    const root = createInstance("root", app)
-    run(root)
+/** Abre una pantalla y monta en ella `app`. */
+export function openRoot(app: () => View, renderer: Renderer, present: () => void, columns: number, rows: number, tracks: boolean): rc<Root> {
+    outlives(present)
+    let root: rc<Root> = new Root(nextRoot, [renderer], present, columns, rows)
+    root.tracks = tracks
+    nextRoot = nextRoot + 1
+    roots.push(root)
+    const before = enterRoot(root)
+    const top = createInstance("root", app)
+    root.top = [top]
+    run(top)
+    enterRoot(before)
     return root
 }
 
-/** Desmonta la raíz: ejecuta todos los useUnmount. */
-export function unmountRoot(root: rc<Instance>): void {
-    unmount(root)
-    staleIds = []
-    pendingEffects = []
-    focusedId = -1
-    focusedSlot = 0
-    focusIndex = 0
-    focusIds = []
-    focusSlots = []
-    keyIds = []
-    animatedIds = []
-    trapView = -1
-    traps = []
-    savedIds = []
-    savedSlots = []
+/** Cierra una pantalla: ejecuta todos sus useUnmount. */
+export function closeRoot(root: rc<Root>): void {
+    let r: rc<Root> = root
+    if (r.top.length == 0) { return }
+    const before = enterRoot(r)
+    unmount(r.top[0])
+    enterRoot(before)
+    r.top = []
+    r.staleIds = []
+    r.present = noop
+    roots = roots.filter((one: rc<Root>): boolean => one.id != r.id)
+    if (active.id == r.id) { active = roots[0] }
+    if (roots.length == 1) { pendingEffects = [] }
 }
 
-/** Vuelve a ejecutar todo (p. ej. al cambiar de tema). */
-export function refreshRoot(root: rc<Instance>): void { markStale(root.id) }
+/** Vuelve a ejecutarlo todo (p. ej. al cambiar de tema). */
+export function refreshRoots(): void {
+    for (let i = 1; i < roots.length; i++) { markStale(roots[i].top[0].id) }
+}
 
 // Lo que conserva keepAlive sin mostrarse no se repite hasta que vuelve.
 function isHidden(inst: rc<Instance>): boolean {
@@ -664,19 +891,20 @@ function runStale(ids: number[]): void {
 }
 
 /** Vuelve a ejecutar los componentes cuyas señales cambiaron. */
-export function updateStale(root: rc<Instance>): void {
+export function updateStale(root: rc<Root>): void {
+    let r: rc<Root> = root
     // Tope por si un componente cambia su propio estado sin parar.
     for (let pass = 0; pass < 25; pass++) {
         settleComputed()
-        if (staleIds.length == 0 && !treeChanged) { return }
-        if (staleIds.length > 0) {
-            const ids = staleIds
-            staleIds = []
+        if (r.staleIds.length == 0 && !r.treeChanged) { return }
+        if (r.staleIds.length > 0) {
+            const ids = r.staleIds
+            r.staleIds = []
             runStale(ids)
         }
-        if (treeChanged) {
-            treeChanged = false
-            settleFocus(root.view)
+        if (r.treeChanged) {
+            r.treeChanged = false
+            settleFocus(r)
         }
     }
 }
@@ -690,8 +918,10 @@ export function runPendingEffects(): boolean {
     return true
 }
 
-/** Repite los componentes animados que se ven. Devuelve si hay alguno. */
-export function tickAnimations(): boolean {
-    for (let i = 0; i < animatedIds.length; i++) { markStale(animatedIds[i]) }
-    return animatedIds.length > 0
+/** Repite los componentes animados que se ven en alguna pantalla. */
+export function tickAnimations(): void {
+    for (let i = 1; i < roots.length; i++) {
+        const ids = roots[i].animatedIds
+        for (let j = 0; j < ids.length; j++) { markStale(ids[j]) }
+    }
 }

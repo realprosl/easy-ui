@@ -1,12 +1,13 @@
 // Paleta de comandos con búsqueda difusa (estilo ctrl+p).
-import { visibleWidth } from "../ansi"
+import { FILL } from "../style"
 import { theme } from "../theme"
+import { CommandPaletteProps } from "../props"
 import { View } from "../core/view"
 import { control, useSignal, useKey } from "../core/component"
 import { Text, Muted } from "./text"
-import { Row, Column, Fit, Surface, Divider } from "./layout"
-import { TextInput } from "./input"
-import { Modal } from "./feedback"
+import { Row, Column, Fit, Surface, Divider, Pressable } from "./layout"
+import { TextInput } from "./controls"
+import { Modal } from "./dialogs"
 
 /**
  * Puntuación difusa: -1 si `query` no es subsecuencia de `item`. Premia las
@@ -58,20 +59,6 @@ function Match(item: string, query: string): View {
     return Row({ gap: 0 }, ...parts)
 }
 
-export interface CommandPaletteProps {
-    commands: string[];
-    /** Atajo o descripción a la derecha de cada comando. */
-    hints?: string[];
-    width?: number;
-    /** Comandos visibles a la vez (8). */
-    maxVisible?: number;
-    placeholder?: string;
-    /** Enter: índice del comando en `commands`. */
-    onChoose: (index: number) => void;
-    /** Escape. */
-    onClose: () => void;
-}
-
 /** Diálogo para buscar y elegir un comando. Va en `Layers`; se cierra desde fuera. */
 export function CommandPalette(props: CommandPaletteProps): View {
     const commands = props.commands
@@ -93,25 +80,24 @@ export function CommandPalette(props: CommandPaletteProps): View {
         useKey("down", () => { move(1) })
         useKey("ctrl+p", () => { move(-1) })
         useKey("ctrl+n", () => { move(1) })
-        const inner = width - 6
         const start = Math.max(0, at - maxVisible + 1)
         const rows = matches.slice(start, start + maxVisible).map((i: number, r: number): View => {
             const on = start + r == at
             const hint = i < hints.length ? hints[i] : ""
             const line = Row({ gap: 0 },
-                Fit({ width: inner - visibleWidth(hint) }, Row({ gap: 0 }, Text(on ? "▌ " : "  ", { color: t.primary }), Match(commands[i], query.peek()))),
+                Fit({ width: FILL }, Row({ gap: 0 }, Text(on ? "▌ " : "  ", { color: t.primary }), Match(commands[i], query.peek()))),
                 Text(hint, { color: t.subtle }))
-            return on ? Surface(t.selection, line) : line
+            return Pressable(() => { onChoose(i) }, on ? Surface(t.selection, line) : line)
         })
         return Modal({ title: "Comandos", width: width, anchor: "top", onClose: onClose, footer: numberToString(count) + "/" + numberToString(commands.length) },
             Row({ gap: 1 },
                 Text("❯", { color: t.primary, bold: true }),
                 TextInput({
-                    bind: query, width: inner - 2, placeholder: placeholder,
+                    bind: query, placeholder: placeholder,
                     onChange: (value: string) => { cursor.set(0) },
                     onSubmit: (value: string) => { if (count > 0) { onChoose(matches[at]) } }
                 })),
-            Divider({ width: inner }),
-            count == 0 ? Muted("Sin resultados") : Column({}, ...rows))
+            Divider({}),
+            count == 0 ? Muted("Sin resultados") : Column({ width: FILL }, ...rows))
     })
 }

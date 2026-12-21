@@ -1,32 +1,16 @@
-// Listas y texto con scroll.
+// Listas y texto con scroll en el terminal.
 import { visibleWidth } from "../ansi"
 import { theme } from "../theme"
 import { Key } from "../keys"
 import { View } from "../core/view"
 import { control, useFocus, useSignal, useRef, share, Shared } from "../core/component"
-import { Text } from "./text"
-import { Row, Column, Fit, Surface } from "./layout"
-import { Scrollbar } from "./nav"
-
-/** Mueve `offset` lo justo para que `selected` quede visible. */
-export function scrollInto(selected: number, offset: number, height: number): number {
-    if (height <= 0 || selected < offset) { return Math.max(0, selected) }
-    if (selected >= offset + height) { return selected - height + 1 }
-    return offset
-}
-
-/** Posición a la que lleva una tecla de navegación, o -1 si no lo es. */
-export function navigate(k: Key, at: number, count: number, page: number): number {
-    const last = Math.max(0, count - 1)
-    const step = Math.max(1, page - 1)
-    if (k.name == "up" || (k.name == "char" && k.ch == "k")) { return Math.max(0, at - 1) }
-    if (k.name == "down" || (k.name == "char" && k.ch == "j")) { return Math.min(last, at + 1) }
-    if (k.name == "pageup") { return Math.max(0, at - step) }
-    if (k.name == "pagedown") { return Math.min(last, at + step) }
-    if (k.name == "home" || (k.name == "char" && k.ch == "g")) { return 0 }
-    if (k.name == "end" || (k.name == "char" && k.ch == "G")) { return last }
-    return -1
-}
+import { Text } from "../components/text"
+import { Row, Column, Fit, Surface } from "../components/layout"
+import { Scrollbar, drawScrollView } from "./scroll"
+import { ScrollViewProps, ListProps, LogViewProps } from "../props"
+import { scrollInto, navigate } from "../logic"
+import { FILL } from "../style"
+import { sized } from "./paint"
 
 /**
  * Las filas ya creadas, para no rehacer las que no cambian: al mover la
@@ -37,6 +21,7 @@ export class RowCache<P> {
     index: number[] = []
     look: number[] = []
     views: View[] = []
+    columns: number = -1
 
     constructor(from: rc<Shared<P>>) {
         this.from = from
@@ -57,38 +42,7 @@ export function rowLook(selected: boolean, focused: boolean): number {
     return focused ? 2 : 1
 }
 
-export interface ScrollViewProps {
-    width: number;
-    height: number;
-    /** Filas en total, se vean o no. */
-    total: number;
-    offset: number;
-}
-
-/** Las filas visibles con su barra de desplazamiento, si hace falta. */
-export function ScrollView(props: ScrollViewProps, ...rows: View[]): View {
-    if (props.total <= props.height) { return Fit({ width: props.width, height: props.height }, ...rows) }
-    return Row({ gap: 0 },
-        Fit({ width: props.width - 1, height: props.height }, ...rows),
-        Scrollbar({ total: props.total, visible: props.height, offset: props.offset }))
-}
-
 function ignoreIndex(index: number): void {}
-
-export interface ListProps {
-    items: string[];
-    width: number;
-    height: number;
-    /** Texto atenuado a la derecha de cada elemento. */
-    details?: string[];
-    /** Casillas: cuáles están marcadas. Espacio llama a `onToggle`. */
-    checked?: boolean[];
-    onToggle?: (index: number) => void;
-    /** Cambia el elemento resaltado (↑/↓, j/k, pgup/pgdn…). */
-    onSelect?: (index: number) => void;
-    /** Enter sobre un elemento. */
-    onActivate?: (index: number) => void;
-}
 
 interface ListItemProps {
     label: string;
@@ -113,8 +67,7 @@ function ListItem(props: ListItemProps): View {
     return sel ? Surface(t.selection, line) : line
 }
 
-/** Lista con selección y scroll. */
-export function List(props: ListProps): View {
+export function drawList(props: constRef<ListProps>): View {
     const shared = share<ListProps>(props)
     return control("List", () => {
         const p: constRef<ListProps> = shared.value
@@ -150,42 +103,44 @@ export function List(props: ListProps): View {
             return false
         })
 
-        const width = count > height ? p.width - 1 : p.width
-        const details: string[] = p.details ?? []
-        const checked: boolean[] = p.checked ?? []
-        const boxes = p.checked !== undefined
         const empty: rc<RowCache<ListProps>> = new RowCache<ListProps>(shared)
-        let cache: rc<RowCache<ListProps>> = useRef<RowCache<ListProps>>(empty)
-        if (cache.from != shared) { cache.index = []; cache.from = shared }
-        let rows: View[] = []
-        let index: number[] = []
-        let looks: number[] = []
-        for (let i = offset; i < Math.min(count, offset + height); i++) {
-            const look = rowLook(i == at, focused)
-            const old = findRow<ListProps>(cache, i, look)
-            rows.push(old >= 0 ? cache.views[old] : ListItem({
-                label: p.items[i], detail: i < details.length ? details[i] : "",
-                check: boxes ? (i < checked.length && checked[i] ? "◉ " : "○ ") : "",
-                width: width, selected: i == at, focused: focused
-            }))
-            index.push(i)
-            looks.push(look)
-        }
-        cache.index = index
-        cache.look = looks
-        cache.views = rows
-        return ScrollView({ width: p.width, height: height, total: count, offset: offset }, ...rows)
+        const kept: rc<RowCache<ListProps>> = useRef<RowCache<ListProps>>(empty)
+        return sized(p.width, (columns: number): View => Rows(shared, kept, columns, at, offset, focused))
     })
 }
 
-export interface LogViewProps {
-    lines: string[];
-    width: number;
-    height: number;
+// Las filas visibles, en `columns` columnas.
+function Rows(shared: rc<Shared<ListProps>>, kept: rc<RowCache<ListProps>>, columns: number, at: number, offset: number, focused: boolean): View {
+    const p: constRef<ListProps> = shared.value
+    const count = p.items.length
+    const height = p.height
+    let cache: rc<RowCache<ListProps>> = kept
+    if (cache.from != shared || cache.columns != columns) { cache.index = []; cache.from = shared; cache.columns = columns }
+    const width = count > height ? columns - 1 : columns
+    const details: string[] = p.details ?? []
+    const checked: boolean[] = p.checked ?? []
+    const boxes = p.checked !== undefined
+    let rows: View[] = []
+    let index: number[] = []
+    let looks: number[] = []
+    for (let i = offset; i < Math.min(count, offset + height); i++) {
+        const look = rowLook(i == at, focused)
+        const old = findRow<ListProps>(cache, i, look)
+        rows.push(old >= 0 ? cache.views[old] : ListItem({
+            label: p.items[i], detail: i < details.length ? details[i] : "",
+            check: boxes ? (i < checked.length && checked[i] ? "◉ " : "○ ") : "",
+            width: width, selected: i == at, focused: focused
+        }))
+        index.push(i)
+        looks.push(look)
+    }
+    cache.index = index
+    cache.look = looks
+    cache.views = rows
+    return drawScrollView({ width: columns, height: height, total: count, offset: offset }, rows)
 }
 
-/** Texto que crece y sigue el final, como `tail -f`, mientras no te muevas. */
-export function LogView(props: LogViewProps): View {
+export function drawLogView(props: constRef<LogViewProps>): View {
     const shared = share<LogViewProps>(props)
     return control("LogView", () => {
         const p: constRef<LogViewProps> = shared.value
@@ -201,6 +156,6 @@ export function LogView(props: LogViewProps): View {
             return true
         })
         const rows = p.lines.slice(offset, offset + height).map((line: string): View => Text(line))
-        return ScrollView({ width: p.width, height: height, total: p.lines.length, offset: offset }, ...rows)
+        return drawScrollView({ width: p.width ?? FILL, height: height, total: p.lines.length, offset: offset }, rows)
     })
 }

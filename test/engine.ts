@@ -1,5 +1,5 @@
 // Motor: instancias, señales, stores, efectos, foco y diálogos.
-import { View, component, keepAlive, provide, useContext, useState, useSignal, useComputed, useStore, useEffect, useUnmount, useFocus, useKey, resetFocus, signal, computed, effect, createStore, render, sendInput, flush, setTheme, lightTheme, darkTheme, theme, Key, Text, Button, Column, Row, Box, Layers, Modal, Empty, Table, TableColumn } from "easy-tui/tui"
+import { View, component, keepAlive, provide, useContext, useState, useSignal, useComputed, useStore, useEffect, useUnmount, useFocus, useKey, resetFocus, signal, computed, effect, createStore, render, sendInput, flush, setTheme, lightTheme, darkTheme, theme, Key, Text, Button, Column, Row, Box, Layers, Modal, Empty, Table, TableColumn } from "easy-ui/tui"
 import { check, same, plain, log, logged } from "./check"
 
 // ── Estado por instancia y montaje/desmontaje ───────────────────────────

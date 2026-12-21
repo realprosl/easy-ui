@@ -2,8 +2,8 @@
 // contadores, barra y gráfico), incluido el volcado al terminal.
 //
 //   etsc build main.ts --config estatic.config.json --release && ./build/bench > /dev/null
-import { View, component, useState, signal, Column, Row, Box, Text, Button, Table, TableColumn, List, ProgressBar, TextInput, Sparkline, render, sendInput, flush } from "easy-tui/tui"
-import { draw } from "easy-tui/lib/core/screen"
+import { View, component, useState, signal, Column, Row, Box, Text, Button, Table, TableColumn, List, ProgressBar, TextInput, Sparkline, render, sendInput, flush } from "easy-ui/tui"
+import { draw, columnsNow, rowsNow } from "easy-ui/lib/tui/screen"
 
 const columns: TableColumn[] = [{ title: "Id" }, { title: "Nombre" }, { title: "Estado" }]
 let rows: string[][] = []
@@ -54,7 +54,7 @@ function bench(name: string, key: string, n: number): void {
     report(name, Date.now() - start, n)
 }
 
-render(App, (lines: string[]) => { if (root.length > 0) { draw(root[0]) } })
+render(App, (lines: string[]) => { if (root.length > 0) { draw(root[0], columnsNow(), rowsNow()) } })
 bench("teclear en el campo", "a", 5000)
 sendInput("\t")
 // Baja y sube, para que cada tecla cambie algo.

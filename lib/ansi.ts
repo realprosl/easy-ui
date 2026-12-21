@@ -270,3 +270,28 @@ export function paintBg(line: string, bg: string): string {
     if (bg == "" || bg == "\x1b[49m") { return line }
     return bg + line.replaceAll(RESET, RESET + bg) + RESET
 }
+
+/**
+ * Ajuste de línea que conserva los espacios y la indentación, para código y texto
+ * ya colocado (`wrapText` junta los espacios).
+ */
+export function wrapLines(text: string, width: number): string[] {
+    const out: string[] = []
+    if (width <= 0) { return out }
+    for (const raw of text.split("\n")) {
+        let line: string = raw
+        let have = visibleWidth(line)
+        while (have > width) {
+            let part = sliceVisible(line, 0, width)
+            const space = part.lastIndexOf(" ")
+            if (space > part.length / 2) { part = part.slice(0, space + 1) }
+            const used = visibleWidth(part)
+            if (used <= 0) { break }
+            out.push(part)
+            line = sliceVisible(line, used, have)
+            have = visibleWidth(line)
+        }
+        out.push(line)
+    }
+    return out
+}

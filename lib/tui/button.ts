@@ -1,28 +1,15 @@
-import { theme, Variant, variantBg, variantColor } from "../theme"
+// Botón en el terminal.
+import { theme, variantBg, variantColor } from "../theme"
 import { Key } from "../keys"
 import { View } from "../core/view"
 import { control, useFocus } from "../core/component"
-import { Text } from "./text"
-import { Row, Column, Fit, Surface, Tint } from "./layout"
-
-export interface ButtonProps {
-    onPress?: () => void;
-    variant?: Variant;
-    /** Ancho fijo; por defecto el del contenido más 4. */
-    width?: number;
-    disabled?: boolean;
-    /** Sin fondo cuando no tiene el foco (botón secundario). */
-    ghost?: boolean;
-}
+import { Text } from "../components/text"
+import { ButtonProps } from "../props"
+import { Row, Column, Fit, Surface, Tint } from "../components/layout"
 
 function doNothing(): void {}
 
-/**
- * Botón enfocable: enter o espacio llaman a `onPress`. Dentro lleva lo que sea:
- *
- *   Button({ onPress: guardar }, Text("Guardar"))
- */
-export function Button(props: ButtonProps, ...children: View[]): View {
+export function drawButton(props: constRef<ButtonProps>, children: View[]): View {
     const onPress = props.onPress ?? doNothing
     const variant = props.variant ?? "primary"
     const width = props.width ?? -1
