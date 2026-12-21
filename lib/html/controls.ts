@@ -146,6 +146,8 @@ export function webSelect(props: constRef<SelectProps>): View {
         })
         const list = options.map((option: string, i: number): string =>
             "<option value=\"" + numberToString(i) + "\"" + (i == selected ? " selected" : "") + ">" + escapeHtml(option) + "</option>").join("")
+        const select = rawElement("select", "ui-input", "", ["aria-label", label, "data-value", numberToString(selected), "data-f", useOwnFocus(), "data-change", change], list)
+        if (label == "") { return widen(select, width) }
         return widen(element("label", "ui-field", "", none, [
             Text(label, { color: theme().muted }),
             rawElement("select", "ui-input", "", ["aria-label", label, "data-value", numberToString(selected), "data-f", useOwnFocus(), "data-change", change], list)]), width)

@@ -73,9 +73,9 @@ body.ui-dropping::after{content:"Suelta para adjuntar";position:fixed;inset:.5re
 .ui-field{display:flex;gap:.75rem;align-items:center}
 .ui-field>.ui-text{flex:none}
 .ui-field input,.ui-field select{flex:1;min-width:0;accent-color:var(--ui-primary)}
-.ui-input{background:var(--ui-surface);border:1px solid var(--ui-subtle);border-radius:var(--ui-radius);padding:.35rem .6rem;min-width:0}
+.ui-input{background:var(--ui-surface);border:1px solid var(--ui-subtle);border-radius:var(--ui-radius);padding:.35rem .6rem;min-width:0;margin:.25rem 0}
 .ui-input::placeholder{color:var(--ui-muted);opacity:.8}
-.ui-bare{background:none;border:0;padding:0;outline:none}
+.ui-bare{background:none;border:0;padding:0;margin:0;outline:none}
 .ui-tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--ui-subtle);overflow-x:auto}
 .ui-tab{background:none;border:0;border-bottom:2px solid transparent;padding:.4rem .8rem;color:var(--ui-muted);flex:none}
 button.ui-tab{cursor:pointer;outline-offset:-2px}

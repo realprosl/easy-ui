@@ -8,7 +8,7 @@ import { isToggle, boundValue, commit } from "../logic"
 import { sized } from "./paint"
 import { dress } from "./look"
 import { control, useFocus, useSignal } from "../core/component"
-import { Text } from "../components/text"
+import { Text, Empty } from "../components/text"
 import { Row, Column, Fit, Surface, Tint, Box } from "../components/layout"
 
 function ignoreFlag(value: boolean): void {}
@@ -173,12 +173,14 @@ export function drawSelect(props: constRef<SelectProps>): View {
         const open = focused && at >= 0
         const t = theme()
         return sized(width, (columns: number): View => {
-            const labelW = visibleWidth(label) + 1
-            const fieldW = Math.max(6, columns - labelW - 2)
+            // Sin etiqueta, el campo empieza donde lo pongan (p. ej. en una fila de formulario con su propia etiqueta).
+            const bare = label == ""
+            const lead = bare ? 0 : visibleWidth(label) + 3
+            const fieldW = Math.max(6, columns - lead)
             const current = selected >= 0 && selected < n ? options[selected] : ""
             const field = Row({ gap: 0 },
-                Pointer(focused),
-                Text(label + " ", { color: focused ? t.fg : t.muted, bold: focused }),
+                bare ? Empty() : Pointer(focused),
+                bare ? Empty() : Text(label + " ", { color: focused ? t.fg : t.muted, bold: focused }),
                 Surface(t.selection, Row({ gap: 0 },
                     Fit({ width: fieldW - 2 }, Text(" " + current, { color: t.fg })),
                     Text((open ? "▴" : "▾") + " ", { color: focused ? t.primary : t.muted }))))
@@ -193,7 +195,7 @@ export function drawSelect(props: constRef<SelectProps>): View {
                 return i == at ? Surface(t.selection, line) : line
             })
             return Column({}, field, Row({ gap: 0 },
-                Text(" ".repeat(2 + labelW)),
+                Text(" ".repeat(lead)),
                 Box({ width: fieldW, focused: true, paddingX: 0, bg: t.surface }, ...items)))
         })
     })

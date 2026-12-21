@@ -187,6 +187,7 @@ export interface RadioGroupProps {
 }
 
 export interface SelectProps {
+    /** Vacía: solo el campo, para ponerlo en una fila con su propia etiqueta. */
     label: string;
     options: string[];
     /** Sin él, todo el sitio que haya. */
