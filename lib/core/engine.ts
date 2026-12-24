@@ -63,3 +63,12 @@ export function setTheme(theme: Theme): void {
 
 /** Termina: en el terminal, el programa; en la web, solo esa ventana. */
 export function exit(code: number = 0): void { activeRoot().renderer[0].quit(code) }
+
+/**
+ * Lleva la pantalla a otra ruta del mismo servidor ("/p/tienda/"), para pasar de un programa a otro
+ * (serve con `forward`). La página se carga de nuevo; un terminal remoto se conecta allí.
+ */
+export function go(path: string): void {
+    // Nunca a otro sitio.
+    if (path.startsWith("/") && !path.startsWith("//") && !path.includes("\\")) { activeRoot().renderer[0].go(path) }
+}

@@ -24,6 +24,7 @@ import { escapeHtml, themeCss } from "./css"
 import { pageHtml, CSS, SCRIPT } from "./page"
 import { callerOf, cookieOf, forgetFailures, headerOf, isBlocked, keyFromForm, loginHtml, noteFailure, passCookie, passWorks, sameText } from "./gate"
 import { pingTerminals, serveTerminal } from "./remote"
+import { Forward, passOn, waitingHtml } from "./forward"
 
 export interface ServeOptions {
     /** 8080 si no se dice. */
@@ -44,6 +45,9 @@ export interface ServeOptions {
     login?: boolean;
     /** Lo que ven los terminales de otros equipos (easy-ui/remote). Sin él no se admiten. */
     terminal?: () => View;
+    /** Qué otro programa de este equipo atiende una ruta, para tener varios detrás de una sola entrada.
+     *  `undefined` si es de este. Se pregunta con cada petición de quien ya ha entrado. */
+    forward?: (path: string) => Forward | undefined;
 }
 
 // Una ventana del navegador.
@@ -84,6 +88,7 @@ let token = ""
 let login = false
 let cookie = ""
 let forTerminals: (() => View)[] = []
+let forwarding: ((path: string) => Forward | undefined)[] = []
 let shownTitle = ""
 let shownLang = ""
 let allowed: string[] = []
@@ -411,6 +416,7 @@ async function openEvents(socket: Socket, asked: Asked): Promise<void> {
     s.outbox.push("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n\r\n")
     const size = queryOf(asked.query, "size").split(",")
     const browser: Browser = new Browser((code: number): void => { leave(id) })
+    browser.travel = (path: string): void => { post(session, "{\"go\":" + quoted(path) + "}") }
     const root = openRoot(application[0], browser, () => { present(id) }, 80, 24, true)
     if (size.length == 2) { setSize(root, size) }
     s.root = [root]
@@ -426,8 +432,21 @@ function findSession(id: string): rc<Session>[] {
     return found === undefined ? [] : [found]
 }
 
+async function toOther(socket: Socket, asked: Asked, to: Forward): Promise<void> {
+    if (to.port > 0 && to.problem == "") {
+        // "/p/tienda" sin la barra: las rutas de la página son relativas.
+        if (asked.path == to.base) { await respond(socket, "303 See Other", "text/plain", "", NO_FORMS, "Location: " + to.base + "/\r\n"); return }
+        const target = asked.query == "" ? asked.path : asked.path + "?" + asked.query
+        if (await passOn(socket, asked.method, target, asked.head, asked.body, to)) { return }
+    }
+    if (asked.method == "GET" && asked.path.endsWith("/")) { await reply(socket, to.problem == "" ? "503 Service Unavailable" : "502 Bad Gateway", "text/html", waitingHtml(shownTitle, shownLang, to.problem)); return }
+    await reply(socket, to.problem == "" ? "503 Service Unavailable" : "502 Bad Gateway", "text/plain", to.problem)
+}
+
 async function answer(socket: Socket, asked: Asked): Promise<void> {
     if (!isOurs(asked.head)) { await reply(socket, "403 Forbidden", "text/plain", "Origen no permitido"); return }
+    // Quien abre directamente la dirección de otro programa entra también por aquí.
+    if (login && forwarding.length > 0 && asked.method == "POST" && asked.path.endsWith("/login")) { await enter(socket, asked); return }
     if (asked.method == "GET" && asked.path == "/style.css") { await reply(socket, "200 OK", "text/css", style); return }
     if (asked.method == "GET" && asked.path == "/app.js") { await reply(socket, "200 OK", "text/javascript", SCRIPT); return }
     if (login && asked.method == "POST" && asked.path == "/login") { await enter(socket, asked); return }
@@ -435,7 +454,7 @@ async function answer(socket: Socket, asked: Asked): Promise<void> {
         const given = givenKey(asked)
         const caller = callerOf(asked.head)
         if (given == "" && login) {
-            if (asked.method == "GET" && asked.path == "/") { await askForKey(socket, "200 OK", "") } else { await reply(socket, "403 Forbidden", "text/plain", "Hay que entrar") }
+            if (asked.method == "GET" && (asked.path == "/" || (forwarding.length > 0 && asked.path.endsWith("/")))) { await askForKey(socket, "200 OK", "") } else { await reply(socket, "403 Forbidden", "text/plain", "Hay que entrar") }
             return
         }
         if (given != "" && isBlocked(caller, Date.now())) { await reply(socket, "429 Too Many Requests", "text/plain", "Demasiados intentos"); return }
@@ -444,6 +463,11 @@ async function answer(socket: Socket, asked: Asked): Promise<void> {
             await reply(socket, "403 Forbidden", "text/plain", "Falta la clave: abre la dirección completa que enseña el programa")
             return
         }
+    }
+    if (forwarding.length > 0) {
+        const find = forwarding[0]
+        const to = find(asked.path)
+        if (to !== undefined) { await toOther(socket, asked, to); return }
     }
     if (asked.method == "GET" && asked.path == "/terminal" && forTerminals.length > 0) {
         const key = headerOf(asked.head, "sec-websocket-key")
@@ -540,6 +564,8 @@ export function serve(app: () => View, options: ServeOptions = {}): Result<strin
     cookie = "easy_ui_" + numberToString(port)
     const remote = options.terminal
     if (remote !== undefined) { forTerminals = [remote] }
+    const elsewhere = options.forward
+    if (elsewhere !== undefined) { forwarding = [elsewhere] }
     const where = ":" + numberToString(port)
     const others: string[] = options.hosts ?? []
     allowed = ["127.0.0.1" + where, "localhost" + where, host + where, ...others]

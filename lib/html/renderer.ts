@@ -11,8 +11,11 @@ import { ansiToHtml, codesToCss } from "./css"
 
 const none: string[] = []
 
+function nowhere(path: string): void {}
+
 export class Browser {
     leave: (code: number) => void
+    travel: (path: string) => void = nowhere
 
     constructor(leave: (code: number) => void) {
         this.leave = leave
@@ -20,6 +23,7 @@ export class Browser {
 
     surface(): string { return "web" }
     quit(code: number): void { this.leave(code) }
+    go(path: string): void { const travel = this.travel; travel(path) }
 
     text(value: constRef<string>, style: constRef<TextStyle>): View { return webText(value, style) }
     paragraph(props: constRef<ParagraphProps>, value: string): View { return webParagraph(props, value) }

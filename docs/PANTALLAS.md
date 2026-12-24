@@ -94,6 +94,7 @@ página solo enseña lo que le manda y avisa de lo que se pulsa.
 | `hosts` | Otros nombres con los que se llega, p. ej. `"equipo.local:8080"`. |
 | `login` | La clave se escribe en una página de entrada en vez de ir en la dirección. Pide un `token` de 16 letras o más. |
 | `terminal` | El componente que ven los terminales de otros equipos. Sin él no se admiten. |
+| `forward` | Qué otro programa de este equipo atiende una ruta (abajo). |
 
 - Cada ventana tiene su estado local y su foco. Al cerrarla se ejecutan sus
   `useUnmount`; si se corta la conexión se vuelve a conectar sola y empieza de nuevo.
@@ -151,3 +152,24 @@ const problem = await attach("https://mi.servidor", clave, () => {})   // en el 
 - Si se corta la conexión se vuelve a conectar solo. `attach` devuelve el motivo si no ha
   llegado a conectar; el tercer argumento se llama cada vez que conecta.
 - `examples/remote` lleva los dos programas, y `test/remote.py` los prueba.
+
+## Varios programas detrás de una entrada
+
+Con `forward`, un servidor pide la clave una vez y reparte lo demás entre otros programas del
+mismo equipo que también usan `serve`:
+
+```ts
+function find(path: string): Forward | undefined {
+    if (path != "/tareas" && !path.startsWith("/tareas/")) { return undefined }   // es de este
+    return { port: 8081, token: claveDeDentro, base: "/tareas", problem: "" }
+}
+serve(Index, { token: clave, login: true, terminal: Index, forward: find })
+```
+
+- El de dentro escucha en `127.0.0.1` con su propia clave, que no sale de aquí; ni él ve la
+  cookie de fuera.
+- `port: 0` es que aún no escucha: se espera con una página que se recarga sola. Si no puede,
+  el motivo va en `problem`.
+- `go("/tareas/")` lleva la pantalla a otra ruta: el navegador la carga y un terminal remoto se
+  conecta allí. En un terminal de este equipo no hace nada.
+- `examples/remote/entry.ts` es un ejemplo entero.

@@ -17,6 +17,13 @@ function finish(code: number): void {
     process.exit(code)
 }
 
+// "https://equipo/p/tienda" + "/p/otra/" -> "https://equipo/p/otra/"
+function moved(address: string, path: string): string {
+    const start = address.indexOf("://") + 3
+    const slash = address.indexOf("/", start)
+    return (slash < 0 ? address : address.slice(0, slash)) + path
+}
+
 // La dirección del WebSocket: https://equipo/ -> wss://equipo/terminal
 function socketUrl(address: string): string {
     let base = address.split("?")[0].split("#")[0]
@@ -29,6 +36,7 @@ function explain(problem: string): string {
     if (problem.includes(" 403")) { return "el servidor no acepta la clave, o no reconoce ese nombre" }
     if (problem.includes(" 429")) { return "demasiados intentos con una clave que no vale: espera diez minutos" }
     if (problem.includes(" 404")) { return "ahí no hay ningún programa que admita terminales" }
+    if (problem.includes(" 502")) { return "ese programa no está en marcha" }
     return problem
 }
 
@@ -57,10 +65,15 @@ function enter(): void {
  */
 export async function attach(address: string, key: string, opened: () => void): Promise<string> {
     let wait = 1000
+    let place = address
     while (true) {
-        const made = await connect(socketUrl(address), { headers: { Authorization: "Bearer " + key }, timeout: 15000 })
+        const made = await connect(socketUrl(place), { headers: { Authorization: "Bearer " + key }, timeout: 15000 })
         if (!made.isOk()) {
             const problem = made.error().message
+            // Está arrancando.
+            if (problem.includes(" 503")) { await sleep(300); continue }
+            // El de esa ruta no puede: se vuelve al principio.
+            if (problem.includes(" 502") && entered && place != moved(address, "/")) { place = moved(address, "/"); continue }
             // Si dice que no, dirá que no otra vez.
             const refused = problem.includes(" 403") || problem.includes(" 429") || problem.includes(" 404")
             if (!entered) { return explain(problem) }
@@ -77,15 +90,18 @@ export async function attach(address: string, key: string, opened: () => void): 
         enter()
         opened()
         let open = true
+        let cut = true
         while (open) {
             // El servidor da señales cada 15 s, pero receive las contesta sin contarlo.
             const message = await socket.receive()
             if (!message.isOk()) { open = false; continue }
             const data = message.value().data
             if (data == "q") { finish(0) }
+            if (data.startsWith("g")) { place = moved(address, data.slice(1)); open = false; cut = false }
             if (data.startsWith("d")) { terminal.write(data.slice(1)); terminal.flush() }
         }
         live = []
+        if (!cut) { socket.destroy(); continue }
         terminal.write(CLEAR_SCREEN + moveTo(1, 1) + "Se ha cortado la conexión con " + address + ". Reintentando…" + moveTo(2, 1) + "ctrl+c o q para salir")
         terminal.flush()
         await sleep(500)

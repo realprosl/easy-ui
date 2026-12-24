@@ -1,6 +1,7 @@
 """examples/remote de extremo a extremo: la entrada con clave, la web y dos terminales conectados.
 
-Antes: cd examples/remote; etsc build server.ts --binary build/server; etsc build client.ts --binary build/client
+Antes: cd examples/remote; etsc build server.ts --binary build/server; etsc build client.ts --binary build/client;
+       etsc build entry.ts --binary build/entry
 Uso: python3 test/remote.py
 """
 import base64, fcntl, http.client, os, pty, re, select, socket, struct, subprocess, sys, termios, time
@@ -111,6 +112,25 @@ out = raw(b"\x82\xff" + b"\x7f" * 8 + b"abcd"); check("un mensaje enorme se cort
 quit_ = lambda data: bytes([0x82, 0x80 + len(data)]) + b"abcd" + bytes(c ^ b"abcd"[i % 4] for i, c in enumerate(data))
 out = raw(quit_(b"k\x03")); check("ctrl+c llega y el servidor se despide", b"\x82\x01q" in out and not out.endswith(b"SIGUE"), out[-80:])
 check("el servidor sigue en pie", server.poll() is None and ask("GET", "/")[0] == 200)
+
+# --- Una entrada para varios ---
+INNER, OUTER = PORT, "otra-clave-de-fuera-0123456789"
+with socket.socket() as x: x.bind(("127.0.0.1", 0)); PORT = x.getsockname()[1]
+entry = subprocess.Popen([here + "/entry", str(PORT), OUTER, str(INNER), KEY], stdout=subprocess.PIPE, text=True); entry.stdout.readline()
+check("lo de dentro también pide la clave", 'type="password"' in ask("GET", "/tareas/")[2] and ask("GET", "/tareas/app.js")[0] == 403 and ask("GET", "/tareas/terminal", Authorization="Bearer " + KEY)[0] == 403)
+status, headers, _ = ask("POST", "/tareas/login", "clave=%s\r\n" % OUTER); inside = (headers["Set-Cookie"] or "").split(";")[0]
+check("se entra desde cualquiera, y se queda en él", status == 303 and headers["Location"] == "./" and "app.js" in ask("GET", "/tareas/", Cookie=inside)[2])
+check("sin la barra, la pone", ask("GET", "/tareas", Cookie=inside)[1]["Location"] == "/tareas/")
+check("sus ficheros llegan enteros", len(ask("GET", "/tareas/app.js", Cookie=inside)[2]) > 5000)
+c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=5); c.connect(); c.request("GET", "/tareas/events?size=80,24", headers={"Cookie": inside}); r = c.getresponse(); first = r.readline().decode()
+client = re.search(r'"client":"(\d+)"', first).group(1); ask("POST", "/tareas/event", "size\x1f\x1f1\x1f90,30", Cookie=inside, X_Client=client)
+check("los avisos van y vienen", "ñandú" not in first and '"html"' in first and ask("POST", "/tareas/event", "size\x1f\x1f2\x1f90,30", Cookie=inside, X_Client=client)[0] == 200, first[:200]); r.close(); c.close(); time.sleep(0.5)
+check("al irse, el de dentro se entera", ask("POST", "/tareas/event", "x", Cookie=inside, X_Client=client)[0] == 410)
+status, _, text = ask("GET", "/roto/", Cookie=inside); check("si uno no puede, lo dice sin colar nada", status == 502 and "está &lt;roto&gt;" in text, text)
+d = Term(80, 24, OUTER); check("en el terminal, primero el índice", d.wait("Programas"), d.text())
+d.type("\r"); check("y se pasa a otro sin salir", d.wait("Nueva tarea"), d.text()); d.type("desde el índice\r"); check("y se usa", d.wait("desde el índice"), d.text()); d.type("\x03"); check("ctrl+c sale del todo", d.ended())
+server.kill(); server.wait(); check("con uno caído, lo demás sigue", ask("GET", "/tareas/", Cookie=inside)[0] == 503 and ask("GET", "/", Cookie=inside)[0] == 200)
+entry.kill()
 
 server.kill()
 print("todo bien" if not failures else "%d fallo(s)" % failures); sys.exit(1 if failures else 0)

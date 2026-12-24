@@ -2,7 +2,7 @@
 // más, pintada aquí con caracteres. Por un WebSocket, en mensajes binarios:
 //
 //   del terminal   "k" + lo tecleado, tal cual          "s" + "columnas,filas"
-//   de aquí        "d" + lo que hay que escribir en él   "q": se acabó
+//   de aquí        "d" + lo que hay que escribir en él   "q": se acabó   "g" + ruta: sigue en esa
 import { Socket } from "estatic:net"
 import { parseInt } from "estatic:number"
 import { isKey, KeyReader } from "../keys"
@@ -84,6 +84,16 @@ function leave(id: number): void {
     pump(id)
 }
 
+// `go()`: se conecta allí él solo.
+function travel(id: number, path: string): void {
+    const found = remotes.get(id)
+    if (found === undefined || found.closing) { return }
+    let r: rc<Remote> = found
+    r.closing = true
+    r.outbox = r.outbox + serverFrame(OP_BINARY, "g" + path) + serverFrame(OP_CLOSE, "")
+    pump(id)
+}
+
 function typed(id: number, chunk: string): void {
     const found = remotes.get(id)
     if (found === undefined) { return }
@@ -118,7 +128,9 @@ export async function serveTerminal(socket: Socket, app: () => View, key: string
     const parts = size.split(",")
     const columns = parts.length == 2 ? between(parts[0], 20, 1000) : 80
     const rows = parts.length == 2 ? between(parts[1], 5, 1000) : 24
-    const root = openRoot(app, new Terminal((code: number): void => { leave(id) }), () => { present(id) }, columns, rows, false)
+    const terminal: Terminal = new Terminal((code: number): void => { leave(id) })
+    terminal.travel = (path: string): void => { travel(id, path) }
+    const root = openRoot(app, terminal, () => { present(id) }, columns, rows, false)
     r.root = [root]
     pump(id)
     update()
