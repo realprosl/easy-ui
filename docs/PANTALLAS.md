@@ -94,6 +94,7 @@ página solo enseña lo que le manda y avisa de lo que se pulsa.
 | `hosts` | Otros nombres con los que se llega, p. ej. `"equipo.local:8080"`. |
 | `login` | La clave se escribe en una página de entrada en vez de ir en la dirección. Pide un `token` de 16 letras o más. |
 | `terminal` | El componente que ven los terminales de otros equipos. Sin él no se admiten. |
+| `api` | Contesta a otros programas bajo `/api/` (abajo). |
 | `forward` | Qué otro programa de este equipo atiende una ruta (abajo). |
 
 - Cada ventana tiene su estado local y su foco. Al cerrarla se ejecutan sus
@@ -173,3 +174,21 @@ serve(Index, { token: clave, login: true, terminal: Index, forward: find })
 - `go("/tareas/")` lleva la pantalla a otra ruta: el navegador la carga y un terminal remoto se
   conecta allí. En un terminal de este equipo no hace nada.
 - `examples/remote/entry.ts` es un ejemplo entero.
+
+## Una API para otros programas
+
+`api` contesta a lo que se pide bajo `/api/`, con la misma clave: `Authorization: Bearer <clave>`.
+
+```ts
+function api(request: ApiRequest): ApiReply {
+    if (request.path != "/api/saludo") { return { status: 404, body: "{}" } }
+    return { status: 200, body: "{\"hola\":\"" + jsonEscape(param(request.query, "nombre")) + "\"}" }
+}
+serve(App, { token: clave, login: true, api: api })
+```
+
+- Corre en el mismo hilo que la interfaz: no puede tardar. Lo que aún no está se devuelve con `next` y el cuerpo
+  vacío, y se le vuelve a preguntar con ese `next` cada 50 ms. Si el cuerpo trae algo se va mandando,
+  así que también vale para lo que llega a trozos. Se deja de preguntar cuando se va quien lo pidió.
+- `param(query, nombre)` da un valor de la dirección ya descifrado.
+- Con `forward`, la de cada programa queda bajo su ruta, y si está arrancando se le espera hasta 20 segundos.
