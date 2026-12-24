@@ -76,10 +76,6 @@ function csiName(final: string, param: string): string {
 const PASTE_START = "\x1b[200~"
 const PASTE_END = "\x1b[201~"
 
-// Lo que falta por llegar: un pegado a medias o el principio de su marca.
-let pasting = false
-let held = ""
-
 // Cuántos bytes del final de `data` pueden ser el principio de la marca de
 // pegado. Un ESC suelto, o con "[", se trata como siempre.
 function markTail(data: constRef<string>): number {
@@ -90,32 +86,41 @@ function markTail(data: constRef<string>): number {
 }
 
 /**
- * Como `parseKeys`, pero lo pegado llega entero en una tecla "paste" aunque
- * venga en varios bloques. Guarda lo que quede a medias para el siguiente.
+ * Lee las teclas de un terminal. Como `parseKeys`, pero lo pegado llega entero en una tecla
+ * "paste" aunque venga en varios bloques: guarda lo que quede a medias para el siguiente.
  */
-export function readKeys(chunk: string): Key[] {
-    let data = held + chunk
-    held = ""
-    const keys: Key[] = []
-    while (data != "") {
-        if (pasting) {
-            const end = data.indexOf(PASTE_END)
-            if (end < 0) { held = data; return keys }
-            keys.push(makeKey("paste", data.slice(0, end).replaceAll("\r\n", "\n").replaceAll("\r", "\n")))
-            pasting = false
-            data = data.slice(end + PASTE_END.length)
-            continue
+export class KeyReader {
+    pasting: boolean = false
+    held: string = ""
+
+    read(chunk: string): Key[] {
+        let data = this.held + chunk
+        this.held = ""
+        const keys: Key[] = []
+        while (data != "") {
+            if (this.pasting) {
+                const end = data.indexOf(PASTE_END)
+                if (end < 0) { this.held = data; return keys }
+                keys.push(makeKey("paste", data.slice(0, end).replaceAll("\r\n", "\n").replaceAll("\r", "\n")))
+                this.pasting = false
+                data = data.slice(end + PASTE_END.length)
+                continue
+            }
+            const start = data.indexOf(PASTE_START)
+            const tail = start < 0 ? markTail(data) : 0
+            const typed = start < 0 ? data.slice(0, data.length - tail) : data.slice(0, start)
+            for (const key of parseKeys(typed)) { keys.push(key) }
+            if (start < 0) { this.held = data.slice(data.length - tail); return keys }
+            this.pasting = true
+            data = data.slice(start + PASTE_START.length)
         }
-        const start = data.indexOf(PASTE_START)
-        const tail = start < 0 ? markTail(data) : 0
-        const typed = start < 0 ? data.slice(0, data.length - tail) : data.slice(0, start)
-        for (const key of parseKeys(typed)) { keys.push(key) }
-        if (start < 0) { held = data.slice(data.length - tail); return keys }
-        pasting = true
-        data = data.slice(start + PASTE_START.length)
+        return keys
     }
-    return keys
 }
+
+// Las del terminal en el que corre el programa.
+let own: KeyReader = new KeyReader()
+export function readKeys(chunk: string): Key[] { return own.read(chunk) }
 
 /** Convierte un bloque de bytes de stdin en teclas. */
 export function parseKeys(data: string): Key[] {
