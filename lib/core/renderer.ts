@@ -12,6 +12,10 @@ export interface Renderer {
     quit(code: number): void;
     /** Lleva la pantalla a otra ruta del servidor. En el terminal de este equipo no hace nada. */
     go(path: string): void;
+    /** Graba con el micrófono de quien mira la pantalla: ver `listen`. */
+    listen(action: string): boolean;
+    /** Abre una dirección en el equipo de quien la mira: ver `openUrl`. */
+    open(url: string): boolean;
 
     // Texto y contenedores.
     text(value: constRef<string>, style: constRef<TextStyle>): View;

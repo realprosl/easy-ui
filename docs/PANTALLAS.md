@@ -192,3 +192,18 @@ serve(App, { token: clave, login: true, api: api })
   así que también vale para lo que llega a trozos. Se deja de preguntar cuando se va quien lo pidió.
 - `param(query, nombre)` da un valor de la dirección ya descifrado.
 - Con `forward`, la de cada programa queda bajo su ruta, y si está arrancando se le espera hasta 20 segundos.
+
+## Lo del equipo de quien mira
+
+El programa puede correr en otro sitio que la persona. Con un navegador o un terminal remoto:
+
+- `listen("start")` graba con **su** micrófono; termina solo al callar, o con `listen("stop")`, y `listen("cancel")` lo deja.
+  Lo que pasa llega a `useAudio((event) => …)`: `listening`, `level` (0 a 8), `done` con un WAV de 16 kHz en
+  `event.path`, que borra quien lo recibe, o `error` con el motivo. Hasta 115 segundos. El navegador pide permiso, y
+  solo lo hace con https o en `localhost`.
+- `openUrl("https://…")` abre una página en **su** navegador; en la web, con un enlace que hay que pulsar.
+- En el terminal del propio equipo las dos devuelven false: ahí lo hace el programa. `listen("")` solo lo pregunta.
+- Para que un terminal remoto grabe, su programa da con qué: `useRecorder((action) => …)`, que contesta con
+  `sendAudio(tipo, texto o WAV)`.
+
+`test/browser/dictado.cjs` lo prueba en un navegador con un micrófono de mentira.

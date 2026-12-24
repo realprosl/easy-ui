@@ -1,6 +1,7 @@
 // Este terminal como pantalla de un programa que corre en otro equipo (serve con `terminal`).
 // Aquí no se pinta nada: se escribe lo que llega y se manda lo que se teclea.
 import process from "estatic:process"
+import { spawnSync } from "estatic:child_process"
 import terminal from "estatic:terminal"
 import { WebSocket, connect } from "estatic:websocket"
 import { CLEAR_SCREEN, moveTo } from "../ansi"
@@ -9,6 +10,27 @@ import { enterScreen, leaveScreen, columnsNow, rowsNow } from "./screen"
 let live: WebSocket[] = []
 let entered = false
 let size = ""
+let recorder: ((action: string) => void)[] = []
+
+/** Quién graba con el micrófono de este equipo cuando lo pide el programa (`listen`): recibe "start", "stop" o
+ *  "cancel" y contesta con `sendAudio`. Sin él se dice que no se puede. */
+export function useRecorder(work: (action: string) => void): void { recorder = [work] }
+
+/** Cuenta cómo va: "listening", "level" (0 a 8), "error" (por qué) o "done" (el WAV entero, de 4 MB como mucho). */
+export function sendAudio(kind: string, data: string): void {
+    if (live.length > 0) { live[0].sendBytes("a" + kind + "\n" + data) }
+}
+
+function visit(url: string): void {
+    if (!url.startsWith("https://")) { return }
+    spawnSync("/bin/sh", ["-c", "{ xdg-open \"$1\" || open \"$1\"; } >/dev/null 2>&1 </dev/null &", "sh", url])
+}
+
+function record(action: string): void {
+    if (recorder.length == 0) { if (action == "start") { sendAudio("error", "este terminal no sabe grabar") } return }
+    const work = recorder[0]
+    work(action)
+}
 
 function sizeNow(): string { return numberToString(columnsNow()) + "," + numberToString(rowsNow()) }
 
@@ -97,6 +119,8 @@ export async function attach(address: string, key: string, opened: () => void): 
             if (!message.isOk()) { open = false; continue }
             const data = message.value().data
             if (data == "q") { finish(0) }
+            if (data.startsWith("u")) { visit(data.slice(1)) }
+            if (data.startsWith("l")) { record(data.slice(1)) }
             if (data.startsWith("g")) { place = moved(address, data.slice(1)); open = false; cut = false }
             if (data.startsWith("d")) { terminal.write(data.slice(1)); terminal.flush() }
         }

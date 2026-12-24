@@ -72,3 +72,19 @@ export function go(path: string): void {
     // Nunca a otro sitio.
     if (path.startsWith("/") && !path.startsWith("//") && !path.includes("\\")) { activeRoot().renderer[0].go(path) }
 }
+
+/**
+ * Graba con el micrófono del equipo de quien mira la pantalla, un navegador o un terminal remoto. `action` es
+ * "start" (termina solo al callar), "stop" (termina ya) o "cancel" (y no manda nada). Lo que pasa se recibe con
+ * `useAudio`. Devuelve false si esta pantalla no puede: el terminal del propio equipo. Con "" solo lo dice.
+ */
+export function listen(action: string): boolean { return activeRoot().renderer[0].listen(action) }
+
+/**
+ * Abre una página web en el navegador del equipo de quien mira la pantalla: en la web se le ofrece un enlace, y un
+ * terminal remoto la abre en su equipo. Devuelve false en el terminal del propio equipo, que puede hacerlo él. Solo https.
+ */
+export function openUrl(url: string): boolean {
+    if (!url.startsWith("https://") || url.includes(" ") || url.includes("\n") || url.includes("\"")) { return false }
+    return activeRoot().renderer[0].open(url)
+}
