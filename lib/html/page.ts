@@ -387,7 +387,15 @@ export const SCRIPT = `
 
   const source = new EventSource("events?t=" + encodeURIComponent(token) + "&size=" + size().join(","));
   source.onmessage = (e) => receive(JSON.parse(e.data));
-  source.onerror = () => { client = ""; off.textContent = "Sin conexión"; off.hidden = false; };
+  // Si se corta, el navegador vuelve a conectar solo; si le contestan otra cosa (el servidor se está
+  // reiniciando, hay que entrar otra vez), no: se espera a que haya página y se carga de nuevo.
+  function comeBack() {
+    fetch(location.href, { cache: "no-store" }).then((r) => { if (r.ok) location.reload(); else setTimeout(comeBack, 3000); }, () => setTimeout(comeBack, 3000));
+  }
+  source.onerror = () => {
+    client = ""; off.textContent = "Sin conexión"; off.hidden = false;
+    if (source.readyState === EventSource.CLOSED) setTimeout(comeBack, 1000);
+  };
 })();
 `
 

@@ -29,13 +29,14 @@ const url = serve(Counter, { title: "Contador" })
 if (url.isOk()) { print("Abre " + url.value()) } else { printError(url.error()) }
 ```
 
-Las props van primero y los hijos después. Hay tres entradas:
+Las props van primero y los hijos después. Hay cuatro entradas:
 
 | | |
 |---|---|
 | `easy-ui/ui` | Componentes, señales, stores y hooks. Es lo único que importan los componentes. |
 | `easy-ui/tui` | Lo mismo más el terminal: `mount`, `render`, `Tui`. Es la antigua `easy-tui/tui`. |
 | `easy-ui/html` | Lo mismo más la web: `serve`, `renderHtml`, `Web`. |
+| `easy-ui/remote` | `attach`: usar desde este terminal un programa servido en otro equipo. |
 
 Lo que cada pantalla tiene de suyo (bordes de caracteres, clases de CSS), cómo se
 reparten los anchos y la seguridad del servidor: [`docs/PANTALLAS.md`](docs/PANTALLAS.md).

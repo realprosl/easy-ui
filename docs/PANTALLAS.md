@@ -92,6 +92,8 @@ página solo enseña lo que le manda y avisa de lo que se pulsa.
 | `title` `lang` `css` | De la página. |
 | `token` | La clave de la dirección. Sin decirla se inventa una; `""` la quita. |
 | `hosts` | Otros nombres con los que se llega, p. ej. `"equipo.local:8080"`. |
+| `login` | La clave se escribe en una página de entrada en vez de ir en la dirección. Pide un `token` de 16 letras o más. |
+| `terminal` | El componente que ven los terminales de otros equipos. Sin él no se admiten. |
 
 - Cada ventana tiene su estado local y su foco. Al cerrarla se ejecutan sus
   `useUnmount`; si se corta la conexión se vuelve a conectar sola y empieza de nuevo.
@@ -117,10 +119,35 @@ eso escucha solo en este equipo, pide una clave y rechaza lo que venga de otra w
 con otro nombre de servidor. Los textos se escapan siempre, y la página no puede cargar
 ni ejecutar nada de fuera.
 
-No lleva cifrado. Para usarlo desde otro equipo, un túnel es lo más sencillo:
+Con `login: true` quien acierta la clave recibe una cookie firmada con ella: dura 30 días,
+sigue valiendo si se reinicia el programa y cambiar el `token` echa a todos. Diez fallos en diez
+minutos desde una dirección la dejan esperando (detrás de un proxy, la que él apunta en
+`X-Forwarded-For`).
+
+No lleva cifrado. Para tenerlo en internet se deja en `127.0.0.1`, se pone delante un proxy con
+HTTPS y se dice en `hosts` el nombre con el que se llega. El proxy tiene que conservar `Host`,
+dejar pasar WebSocket y no guardar las respuestas para mandarlas juntas (Caddy ya lo hace así).
+Para uno mismo basta un túnel:
 
 ```sh
 ssh -L 8080:127.0.0.1:8080 equipo
 ```
 
 Con `host: "0.0.0.0"` lo ve toda la red, y la clave viaja sin cifrar.
+
+## Un terminal en otro equipo
+
+`easy-ui/remote` enseña en este terminal un programa que corre en otro sitio:
+
+```ts
+serve(App, { token: clave, login: true, terminal: App })        // en el servidor
+const problem = await attach("https://mi.servidor", clave, () => {})   // en el otro equipo
+```
+
+- Los componentes corren en el servidor, con el renderizador de terminal: cada terminal es
+  una pantalla más, con su tamaño, su foco y su estado local, y las señales de fuera son
+  comunes a todas, también a las del navegador. Por la red solo van las líneas que cambian.
+- ctrl+c y `exit()` cierran ese terminal y ejecutan sus `useUnmount`; el programa sigue.
+- Si se corta la conexión se vuelve a conectar solo. `attach` devuelve el motivo si no ha
+  llegado a conectar; el tercer argumento se llama cada vez que conecta.
+- `examples/remote` lleva los dos programas, y `test/remote.py` los prueba.

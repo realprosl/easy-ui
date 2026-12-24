@@ -5,7 +5,9 @@
 //
 // Quien puede abrir la página maneja el programa. Por eso, si no se dice otra cosa,
 // solo escucha en este equipo, pide un token que va en la dirección y rechaza las
-// peticiones que vienen de otra web (Host y Origin).
+// peticiones que vienen de otra web (Host y Origin). Con `login`, la clave se escribe en una
+// página de entrada y a cambio se da una cookie (gate.ts). Con `terminal`, se puede usar también
+// desde el terminal de otro equipo (remote.ts).
 import net, { Socket, Server } from "estatic:net"
 import process from "estatic:process"
 import { spawnSync } from "estatic:child_process"
@@ -20,6 +22,8 @@ import { Browser } from "./renderer"
 import { markup } from "./markup"
 import { escapeHtml, themeCss } from "./css"
 import { pageHtml, CSS, SCRIPT } from "./page"
+import { callerOf, cookieOf, forgetFailures, headerOf, isBlocked, keyFromForm, loginHtml, noteFailure, passCookie, passWorks, sameText } from "./gate"
+import { pingTerminals, serveTerminal } from "./remote"
 
 export interface ServeOptions {
     /** 8080 si no se dice. */
@@ -36,6 +40,10 @@ export interface ServeOptions {
     token?: string;
     /** Otros nombres con los que se llega al servidor, p. ej. "equipo.local:8080". */
     hosts?: string[];
+    /** Pedir la clave en una página de entrada en vez de llevarla en la dirección. */
+    login?: boolean;
+    /** Lo que ven los terminales de otros equipos (easy-ui/remote). Sin él no se admiten. */
+    terminal?: () => View;
 }
 
 // Una ventana del navegador.
@@ -73,6 +81,11 @@ let sessions: Map<string, rc<Session>> = new Map<string, rc<Session>>()
 let nextSession = 1
 let application: (() => View)[] = []
 let token = ""
+let login = false
+let cookie = ""
+let forTerminals: (() => View)[] = []
+let shownTitle = ""
+let shownLang = ""
 let allowed: string[] = []
 let page = ""
 let style = ""
@@ -337,14 +350,6 @@ interface Asked { method: string; path: string; query: string; head: string; bod
 
 const MAX_BODY = 4194304
 
-function headerOf(head: string, name: string): string {
-    for (const line of head.split("\r\n")) {
-        const at = line.indexOf(":")
-        if (at > 0 && line.slice(0, at).toLowerCase() == name) { return line.slice(at + 1).trim() }
-    }
-    return ""
-}
-
 function queryOf(query: string, name: string): string {
     for (const part of query.split("&")) {
         if (part.startsWith(name + "=")) { return part.slice(name.length + 1).replaceAll("%2C", ",") }
@@ -352,18 +357,49 @@ function queryOf(query: string, name: string): string {
     return ""
 }
 
-async function reply(socket: Socket, status: string, media: string, body: string): Promise<void> {
-    await socket.write("HTTP/1.1 " + status + "\r\nContent-Type: " + media + "; charset=utf-8\r\nContent-Length: " + numberToString(body.length) + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer" + "\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" + "\r\nConnection: close\r\n\r\n" + body)
+const NO_FORMS = "'none'"
+
+// Con no-referrer, un formulario mandaría "Origin: null" y no se sabría de dónde viene.
+
+async function respond(socket: Socket, status: string, media: string, body: string, forms: string, extra: string): Promise<void> {
+    await socket.write("HTTP/1.1 " + status + "\r\nContent-Type: " + media + "; charset=utf-8\r\nContent-Length: " + numberToString(body.length) + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: " + (forms == NO_FORMS ? "no-referrer" : "same-origin") + "\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action " + forms + "; frame-ancestors 'none'\r\n" + extra + "Connection: close\r\n\r\n" + body)
     socket.end()
 }
+async function reply(socket: Socket, status: string, media: string, body: string): Promise<void> { await respond(socket, status, media, body, NO_FORMS, "") }
 
-// Sin salir antes de tiempo: lo que se tarda no puede decir cuántas letras coinciden.
-function sameText(a: string, b: string): boolean {
-    let differ = a.length == b.length ? 0 : 1
-    for (let i = 0; i < Math.min(a.length, b.length); i++) {
-        if (a.charCodeAt(i) != b.charCodeAt(i)) { differ = differ + 1 }
+// ── Quién entra ─────────────────────────────────────────────────────────
+
+function isOurs(head: string): boolean {
+    const host = headerOf(head, "host")
+    const origin = headerOf(head, "origin")
+    return allowed.includes(host) && (origin == "" || origin == "http://" + host || origin == "https://" + host)
+}
+
+// La clave que trae la petición, sin contar la cookie; "" si ninguna.
+function givenKey(asked: Asked): string {
+    const bearer = headerOf(asked.head, "authorization")
+    if (bearer.startsWith("Bearer ")) { return bearer.slice(7).trim() }
+    if (login) { return "" }
+    return asked.method == "POST" ? headerOf(asked.head, "x-token") : queryOf(asked.query, "t")
+}
+
+function hasPass(head: string): boolean { return login && passWorks(token, cookieOf(head, cookie), Date.now()) }
+
+async function askForKey(socket: Socket, status: string, problem: string): Promise<void> {
+    await respond(socket, status, "text/html", loginHtml(shownTitle, shownLang, problem), "'self'", "")
+}
+
+async function enter(socket: Socket, asked: Asked): Promise<void> {
+    const caller = callerOf(asked.head)
+    if (isBlocked(caller, Date.now())) { await askForKey(socket, "429 Too Many Requests", "Demasiados intentos. Espera diez minutos."); return }
+    if (!sameText(keyFromForm(asked.body), token)) {
+        noteFailure(caller, Date.now())
+        await askForKey(socket, "403 Forbidden", "Esa clave no vale.")
+        return
     }
-    return differ == 0
+    forgetFailures(caller)
+    const secure = headerOf(asked.head, "x-forwarded-proto") == "https"
+    await respond(socket, "303 See Other", "text/plain", "", NO_FORMS, "Location: ./\r\nSet-Cookie: " + passCookie(cookie, token, secure) + "\r\n")
 }
 
 async function openEvents(socket: Socket, asked: Asked): Promise<void> {
@@ -391,16 +427,30 @@ function findSession(id: string): rc<Session>[] {
 }
 
 async function answer(socket: Socket, asked: Asked): Promise<void> {
-    const host = headerOf(asked.head, "host")
-    const origin = headerOf(asked.head, "origin")
-    if (!allowed.includes(host) || (origin != "" && origin != "http://" + host && origin != "https://" + host)) {
-        await reply(socket, "403 Forbidden", "text/plain", "Origen no permitido")
-        return
-    }
+    if (!isOurs(asked.head)) { await reply(socket, "403 Forbidden", "text/plain", "Origen no permitido"); return }
     if (asked.method == "GET" && asked.path == "/style.css") { await reply(socket, "200 OK", "text/css", style); return }
     if (asked.method == "GET" && asked.path == "/app.js") { await reply(socket, "200 OK", "text/javascript", SCRIPT); return }
-    const given = asked.method == "POST" ? headerOf(asked.head, "x-token") : queryOf(asked.query, "t")
-    if (!sameText(given, token)) { await reply(socket, "403 Forbidden", "text/plain", "Falta la clave: abre la dirección completa que enseña el programa"); return }
+    if (login && asked.method == "POST" && asked.path == "/login") { await enter(socket, asked); return }
+    if (!hasPass(asked.head)) {
+        const given = givenKey(asked)
+        const caller = callerOf(asked.head)
+        if (given == "" && login) {
+            if (asked.method == "GET" && asked.path == "/") { await askForKey(socket, "200 OK", "") } else { await reply(socket, "403 Forbidden", "text/plain", "Hay que entrar") }
+            return
+        }
+        if (given != "" && isBlocked(caller, Date.now())) { await reply(socket, "429 Too Many Requests", "text/plain", "Demasiados intentos"); return }
+        if (!sameText(given, token)) {
+            if (given != "") { noteFailure(caller, Date.now()) }
+            await reply(socket, "403 Forbidden", "text/plain", "Falta la clave: abre la dirección completa que enseña el programa")
+            return
+        }
+    }
+    if (asked.method == "GET" && asked.path == "/terminal" && forTerminals.length > 0) {
+        const key = headerOf(asked.head, "sec-websocket-key")
+        if (key == "" || headerOf(asked.head, "upgrade").toLowerCase() != "websocket") { await reply(socket, "426 Upgrade Required", "text/plain", "Se usa con un terminal"); return }
+        await serveTerminal(socket, forTerminals[0], key, queryOf(asked.query, "size"), asked.body)
+        return
+    }
     if (asked.method == "GET" && asked.path == "/") { await reply(socket, "200 OK", "text/html", page); return }
     if (asked.method == "GET" && asked.path == "/events") { await openEvents(socket, asked); return }
     if (asked.method == "POST" && asked.path == "/event") {
@@ -415,11 +465,16 @@ async function answer(socket: Socket, asked: Asked): Promise<void> {
     await reply(socket, "404 Not Found", "text/plain", "No existe")
 }
 
+// Lo que se espera a que alguien acabe de pedir, y lo que puede mandar quien aún no ha entrado.
+const PATIENCE = 30000
+const MAX_STRANGER = 4096
+
 async function handle(socket: Socket): Promise<void> {
+    const source: CancellationSource = createCancellation()
     let data = ""
     let end = -1
     while (end < 0) {
-        const more = await socket.read()
+        const more = await socket.readUntil(65536, PATIENCE, cancellationToken(source))
         if (!more.isOk() || more.value() == "" || data.length > 32768) { socket.end(); return }
         data += more.value()
         end = data.indexOf("\r\n\r\n")
@@ -429,11 +484,14 @@ async function handle(socket: Socket): Promise<void> {
     if (first.length < 3) { await reply(socket, "400 Bad Request", "text/plain", ""); return }
     const lengthText = headerOf(head, "content-length")
     const length = lengthText == "" ? 0 : parseInt(lengthText)
-    if (length > MAX_BODY) { await reply(socket, "413 Content Too Large", "text/plain", ""); return }
+    const bearer = headerOf(head, "authorization")
+    const known = hasPass(head) || sameText(headerOf(head, "x-token"), token) || (bearer.startsWith("Bearer ") && sameText(bearer.slice(7).trim(), token))
+    const most = known ? MAX_BODY : MAX_STRANGER
+    if (length > most) { await reply(socket, "413 Content Too Large", "text/plain", ""); return }
     let parts: string[] = [data.slice(end + 4)]
     let have = parts[0].length
     while (have < length) {
-        const more = await socket.read()
+        const more = await socket.readUntil(65536, PATIENCE, cancellationToken(source))
         if (!more.isOk() || more.value() == "") { socket.end(); return }
         have = have + more.value().length
         parts.push(more.value())
@@ -449,7 +507,8 @@ async function handle(socket: Socket): Promise<void> {
 async function acceptAll(server: Server): Promise<void> {
     while (true) {
         const socket = await server.accept()
-        if (!socket.isOk()) { return }
+        // Puede ser pasajero (demasiadas conexiones a la vez): se sigue escuchando.
+        if (!socket.isOk()) { await sleep(200); continue }
         handle(socket.value())
     }
 }
@@ -476,10 +535,17 @@ export function serve(app: () => View, options: ServeOptions = {}): Result<strin
     const asked = options.token
     token = asked === undefined ? randomToken() : asked
     if (token == "" && asked === undefined) { return err<string>("no se ha podido crear la clave de la dirección") }
+    login = options.login ?? false
+    if (login && token.length < 16) { return err<string>("la clave de entrada es demasiado corta: 16 letras como poco") }
+    cookie = "easy_ui_" + numberToString(port)
+    const remote = options.terminal
+    if (remote !== undefined) { forTerminals = [remote] }
     const where = ":" + numberToString(port)
     const others: string[] = options.hosts ?? []
     allowed = ["127.0.0.1" + where, "localhost" + where, host + where, ...others]
-    page = pageHtml(escapeHtml(options.title ?? "easy-ui"), escapeHtml(options.lang ?? "es"))
+    shownTitle = escapeHtml(options.title ?? "easy-ui")
+    shownLang = escapeHtml(options.lang ?? "es")
+    page = pageHtml(shownTitle, shownLang)
     style = CSS + (options.css ?? "")
     const server = net.listen(port, host)
     if (!server.isOk()) { return err<string>("no se puede escuchar en " + host + where + ": " + server.error().message) }
@@ -495,6 +561,7 @@ export function serve(app: () => View, options: ServeOptions = {}): Result<strin
             s.outbox.push(":\n\n")
             pump(id)
         }
+        pingTerminals()
     }, 15000)
-    return ok("http://" + (host == "0.0.0.0" ? "127.0.0.1" : host) + where + "/" + (token == "" ? "" : "?t=" + token))
+    return ok("http://" + (host == "0.0.0.0" ? "127.0.0.1" : host) + where + "/" + (token == "" || login ? "" : "?t=" + token))
 }
