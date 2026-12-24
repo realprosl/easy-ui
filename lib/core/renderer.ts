@@ -10,6 +10,8 @@ export interface Renderer {
     surface(): string;
     /** Termina la pantalla. */
     quit(code: number): void;
+    /** Lleva la pantalla a otra ruta del servidor. En el terminal de este equipo no hace nada. */
+    go(path: string): void;
 
     // Texto y contenedores.
     text(value: constRef<string>, style: constRef<TextStyle>): View;

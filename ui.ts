@@ -10,7 +10,7 @@ export { View, host, painted, padded } from "./lib/core/view"
 export { Signal, Computed, signal, computed, effect, untracked } from "./lib/core/signal"
 export { Store, createStore } from "./lib/core/store"
 export { component, keepAlive, provide, useState, useSignal, useComputed, useStore, useRef, useEffect, useUnmount, useContext, useKey, usePaste, useFocus, useAnimation, resetFocus, useScreenSize, surface, useFiles, PastedFile } from "./lib/core/component"
-export { setTheme, exit } from "./lib/core/engine"
+export { setTheme, exit, go } from "./lib/core/engine"
 
 // Estilos por pantalla y medidas
 export { Style, Look, FILL, percent } from "./lib/style"

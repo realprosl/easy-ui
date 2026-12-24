@@ -233,6 +233,7 @@ export const SCRIPT = `
     applying = false;
     resume();
     if (m.insert) document.execCommand("insertText", false, m.insert);
+    if (m.go) { source.close(); location.href = m.go; }
     if (m.closed) { source.close(); off.textContent = "Cerrado"; off.hidden = false; app.inert = true; }
   }
 
