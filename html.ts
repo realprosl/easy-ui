@@ -7,6 +7,7 @@
 
 export * from "./ui"
 export { serve, ServeOptions } from "./lib/html/server"
+export { ApiRequest, ApiReply, param } from "./lib/html/api"
 export { Forward } from "./lib/html/forward"
 export { renderHtml } from "./lib/html/render"
 export { Web, WebStyle } from "./lib/html/element"

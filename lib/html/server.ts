@@ -25,6 +25,7 @@ import { pageHtml, CSS, SCRIPT } from "./page"
 import { callerOf, cookieOf, forgetFailures, headerOf, isBlocked, keyFromForm, loginHtml, noteFailure, passCookie, passWorks, sameText } from "./gate"
 import { pingTerminals, serveTerminal } from "./remote"
 import { Forward, passOn, waitingHtml } from "./forward"
+import { ApiRequest, ApiReply, serveApi } from "./api"
 
 export interface ServeOptions {
     /** 8080 si no se dice. */
@@ -48,6 +49,9 @@ export interface ServeOptions {
     /** Qué otro programa de este equipo atiende una ruta, para tener varios detrás de una sola entrada.
      *  `undefined` si es de este. Se pregunta con cada petición de quien ya ha entrado. */
     forward?: (path: string) => Forward | undefined;
+    /** Contesta a otros programas, bajo "/api/": ver lib/html/api.ts. Piden con la cabecera
+     *  "Authorization: Bearer <clave>". */
+    api?: (request: ApiRequest) => ApiReply;
 }
 
 // Una ventana del navegador.
@@ -89,6 +93,7 @@ let login = false
 let cookie = ""
 let forTerminals: (() => View)[] = []
 let forwarding: ((path: string) => Forward | undefined)[] = []
+let answering: ((request: ApiRequest) => ApiReply)[] = []
 let shownTitle = ""
 let shownLang = ""
 let allowed: string[] = []
@@ -432,7 +437,19 @@ function findSession(id: string): rc<Session>[] {
     return found === undefined ? [] : [found]
 }
 
-async function toOther(socket: Socket, asked: Asked, to: Forward): Promise<void> {
+// Lo que se espera a que arranque otro programa quien no es una página.
+const START = 20000
+
+async function toOther(socket: Socket, asked: Asked, found: Forward): Promise<void> {
+    let to = found
+    const page = asked.method == "GET" && asked.path.endsWith("/")
+    const limit = Date.now() + START
+    while (!page && to.port == 0 && to.problem == "" && Date.now() < limit) {
+        await sleep(100)
+        const find = forwarding[0]
+        const now = find(asked.path)
+        if (now !== undefined) { to = now }
+    }
     if (to.port > 0 && to.problem == "") {
         // "/p/tienda" sin la barra: las rutas de la página son relativas.
         if (asked.path == to.base) { await respond(socket, "303 See Other", "text/plain", "", NO_FORMS, "Location: " + to.base + "/\r\n"); return }
@@ -468,6 +485,10 @@ async function answer(socket: Socket, asked: Asked): Promise<void> {
         const find = forwarding[0]
         const to = find(asked.path)
         if (to !== undefined) { await toOther(socket, asked, to); return }
+    }
+    if (answering.length > 0 && asked.path.startsWith("/api/")) {
+        await serveApi(socket, { method: asked.method, path: asked.path, query: asked.query, body: asked.body, next: "" }, answering[0])
+        return
     }
     if (asked.method == "GET" && asked.path == "/terminal" && forTerminals.length > 0) {
         const key = headerOf(asked.head, "sec-websocket-key")
@@ -564,6 +585,8 @@ export function serve(app: () => View, options: ServeOptions = {}): Result<strin
     cookie = "easy_ui_" + numberToString(port)
     const remote = options.terminal
     if (remote !== undefined) { forTerminals = [remote] }
+    const api = options.api
+    if (api !== undefined) { answering = [api] }
     const elsewhere = options.forward
     if (elsewhere !== undefined) { forwarding = [elsewhere] }
     const where = ":" + numberToString(port)

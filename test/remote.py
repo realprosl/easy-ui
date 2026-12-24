@@ -47,6 +47,15 @@ for _ in range(10): ask("POST", "/login", "clave=mala\r\n", X_Forwarded_For="1.1
 check("tras diez fallos se espera, aunque acierte", ask("POST", "/login", "clave=%s\r\n" % KEY, X_Forwarded_For="2.2.2.2, 9.9.9.9")[0] == 429)
 check("los demás no", ask("POST", "/login", "clave=%s\r\n" % KEY, X_Forwarded_For="8.8.8.8")[0] == 303)
 
+# --- La API ---
+bearer = {"Authorization": "Bearer " + KEY}
+check("la API pide la clave", ask("GET", "/api/saludo")[0] == 403 and ask("GET", "/api/saludo", Authorization="Bearer mala-mala-mala-mala")[0] == 403)
+status, headers, text = ask("POST", "/api/saludo?a=1&nombre=%C3%91u+%26%zz", "cuerpo", **bearer); check("y contesta, con los valores descifrados", status == 200 and text == '{"hola":"Ñu &%zz","cuerpo":6}' and "json" in headers["Content-Type"], text)
+check("también con la cookie", ask("GET", "/api/saludo", Cookie=pass_)[0] == 200 and ask("GET", "/api/nada", Cookie=pass_)[0] == 404)
+check("espera a lo que tarda", ask("GET", "/api/espera", **bearer)[::2] == (201, "ya"))
+c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=5); c.connect(); c.request("GET", "/api/cuenta", headers=bearer); r = c.getresponse(); got = [r.readline().decode().strip() for _ in range(3)]; r.close(); c.close()
+time.sleep(0.4); a = ask("GET", "/api/van", **bearer)[2]; time.sleep(0.4); check("lo que va llegando llega, y para al irse", got == ["1", "2", "3"] and a == ask("GET", "/api/van", **bearer)[2], (got, a))
+
 # --- Terminales ---
 class Term:
     def __init__(self, columns, rows, key=KEY):
