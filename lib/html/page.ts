@@ -56,6 +56,7 @@ button,input,select{font:inherit;color:inherit}
 .ui-button:is(.ui-success,.ui-warning,.ui-danger,.ui-info){color:var(--c)}
 .ui-button:hover:not(:disabled),.ui-button:focus-visible{background:var(--c);color:var(--ui-on-accent)}
 .ui-button:active:not(:disabled){filter:brightness(.9)}
+.ui-open{position:fixed;left:50%;top:1rem;transform:translateX(-50%);z-index:50;padding:.7rem 1.2rem;border-radius:.6rem;background:var(--ui-primary);color:var(--ui-bg);text-decoration:none;font-weight:600;box-shadow:0 .4rem 1.6rem rgb(0 0 0/.4)}
 .ui-ghost{background:none;color:var(--c)}
 .ui-button:disabled{opacity:.5;cursor:default}
 .ui-button>*{display:inline}
@@ -233,6 +234,16 @@ export const SCRIPT = `
     applying = false;
     resume();
     if (m.insert) document.execCommand("insertText", false, m.insert);
+    if (m.listen) listen(m.listen);
+    if (m.open && m.open.startsWith("https://")) {
+      // El navegador no deja abrir otra página sin que se pulse algo.
+      const link = document.createElement("a");
+      link.href = m.open; link.target = "_blank"; link.rel = "noopener noreferrer"; link.className = "ui-open";
+      link.textContent = "Abrir " + new URL(m.open).host + " ↗";
+      link.onclick = () => link.remove();
+      document.querySelectorAll(".ui-open").forEach((old) => old.remove());
+      document.body.append(link);
+    }
     if (m.go) { source.close(); location.href = m.go; }
     if (m.closed) { source.close(); off.textContent = "Cerrado"; off.hidden = false; app.inert = true; }
   }
@@ -329,6 +340,85 @@ export const SCRIPT = `
     const el = e.target.closest && e.target.closest("[data-pick]");
     if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.querySelector("input").click(); }
   });
+  // ── Dictado: graba, termina solo al callar y sube un WAV de 16 kHz. Llega a useAudio. ──
+  let tape = null;
+  const tellAudio = (kind, text, id) => send("audio", id || "", kind + "\\n" + (text || ""));
+  function wavOf(samples) {
+    const data = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const text = (at, s) => { for (let i = 0; i < s.length; i++) data.setUint8(at + i, s.charCodeAt(i)); };
+    text(0, "RIFF"); data.setUint32(4, 36 + samples.length * 2, true); text(8, "WAVEfmt "); data.setUint32(16, 16, true);
+    data.setUint16(20, 1, true); data.setUint16(22, 1, true); data.setUint32(24, 16000, true); data.setUint32(28, 32000, true);
+    data.setUint16(32, 2, true); data.setUint16(34, 16, true); text(36, "data"); data.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) data.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+    return new Blob([data], { type: "audio/wav" });
+  }
+  function uploadAudio(blob) {
+    const id = ++uploads, reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result), at = data.indexOf(",") + 1, count = Math.ceil((data.length - at) / PART);
+      for (let n = 0; n < count; n++) send("part", id + ".0", [n, count, data.slice(at + n * PART, at + (n + 1) * PART)].join("\\n"));
+      tellAudio("done", "", String(id));
+    };
+    reader.onerror = () => tellAudio("error", "no se puede leer la grabación");
+    reader.readAsDataURL(blob);
+  }
+  async function listen(action) {
+    if (action !== "start") { if (tape) tape.end(action === "stop"); return; }
+    if (tape) return;
+    let ended = 0;                 // 1: vale lo grabado; 2: no
+    const mine = tape = { end: (keep) => { ended = keep ? 1 : 2; } };
+    const leave = (why) => { if (tape === mine) tape = null; if (why && ended !== 2) tellAudio("error", why); };
+    if (!navigator.mediaDevices) return leave("el navegador solo deja usar el micrófono en una página con https");
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } }); }
+    catch (e) { return leave(e.name === "NotAllowedError" ? "no hay permiso para usar el micrófono: dáselo a esta página en el navegador" : e.name === "NotFoundError" ? "no hay ningún micrófono" : "no se puede usar el micrófono: " + e.message); }
+    const release = () => stream.getTracks().forEach((t) => t.stop());
+    if (ended) { release(); return leave("no te he oído"); }
+    const ctx = new AudioContext(), meter = ctx.createAnalyser(), wave = new Float32Array(2048), chunks = [];
+    meter.fftSize = 2048;
+    ctx.createMediaStreamSource(stream).connect(meter);
+    ctx.resume();
+    const recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    let spoke = false, still = 0, quiet = Infinity, shown = -1, last = performance.now();
+    const began = last;
+    const timer = setInterval(() => {
+      const now = performance.now(), passed = (now - last) / 1000;
+      last = now;
+      // Sin medidor (hay navegadores que lo paran) se termina a mano.
+      if (ctx.state === "running") {
+        meter.getFloatTimeDomainData(wave);
+        const volume = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length) * 32768;
+        quiet = Math.min(quiet, Math.max(volume, 20));
+        if (volume > Math.max(250, Math.min(quiet, 1000) * 3)) { spoke = true; still = 0; } else still += passed;
+        let level = 0;
+        for (let top = 90; top < volume && level < 8; top *= 2) level++;
+        if (level !== shown && !ended) tellAudio("level", String(shown = level));
+        if ((spoke && still >= 1.4) || (!spoke && now - began > 8000)) ended = ended || 1;
+      } else spoke = true;
+      if (now - began > 115000) ended = ended || 1;
+      if (ended && recorder.state !== "inactive") { clearInterval(timer); recorder.stop(); }
+    }, 100);
+    recorder.onstop = async () => {
+      clearInterval(timer);
+      release();
+      try {
+        if (ended === 2) return leave();
+        if (!spoke) return leave("no te he oído");
+        const whole = await ctx.decodeAudioData(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer());
+        const flat = new OfflineAudioContext(1, Math.max(1, Math.ceil(whole.duration * 16000)), 16000), source = flat.createBufferSource();
+        source.buffer = whole;
+        source.connect(flat.destination);
+        source.start();
+        const done = await flat.startRendering();
+        leave();
+        if (ended !== 2) uploadAudio(wavOf(done.getChannelData(0)));
+      } catch (e) { leave("no se puede preparar la grabación: " + e.message); }
+      finally { ctx.close(); }
+    };
+    recorder.start(250);
+    tellAudio("listening");
+  }
   let dragging = 0;
   const carries = (e) => bound.has("files") && e.dataTransfer && [...e.dataTransfer.types].includes("Files");
   document.addEventListener("dragenter", (e) => { if (carries(e)) { dragging++; document.body.classList.add("ui-dropping"); } });

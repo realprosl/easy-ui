@@ -12,10 +12,13 @@ import { ansiToHtml, codesToCss } from "./css"
 const none: string[] = []
 
 function nowhere(path: string): void {}
+function deaf(action: string): boolean { return false }
 
 export class Browser {
     leave: (code: number) => void
     travel: (path: string) => void = nowhere
+    hear: (action: string) => boolean = deaf
+    visit: (url: string) => boolean = deaf
 
     constructor(leave: (code: number) => void) {
         this.leave = leave
@@ -24,6 +27,8 @@ export class Browser {
     surface(): string { return "web" }
     quit(code: number): void { this.leave(code) }
     go(path: string): void { const travel = this.travel; travel(path) }
+    listen(action: string): boolean { const hear = this.hear; return hear(action) }
+    open(url: string): boolean { const visit = this.visit; return visit(url) }
 
     text(value: constRef<string>, style: constRef<TextStyle>): View { return webText(value, style) }
     paragraph(props: constRef<ParagraphProps>, value: string): View { return webParagraph(props, value) }

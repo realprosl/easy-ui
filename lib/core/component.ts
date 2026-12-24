@@ -18,6 +18,10 @@ import { signal } from "./signal"
  *  este equipo, en `path`. */
 export interface PastedFile { name: string; path: string; size: number }
 
+/** Lo que cuenta una pantalla que está grabando (ver `listen`): "listening" cuando ya escucha, "level" con el
+ *  volumen (0 a 8) en `text`, "done" con el fichero en `path` (WAV de 16 kHz, mono) y "error" con el motivo en `text`. */
+export interface AudioEvent { kind: string; text: string; path: string }
+
 export class Instance {
     id: number
     /** La pantalla en la que está. */
@@ -49,6 +53,7 @@ export class Instance {
     keyHandlers: (() => void)[] = []
     pasteHandlers: ((text: string) => boolean)[] = []
     fileHandlers: ((files: PastedFile[]) => void)[] = []
+    audioHandlers: ((event: AudioEvent) => void)[] = []
     animated: boolean = false
     // Web: lo que hacer cuando el navegador avisa, y si el foco lo tiene un
     // elemento de dentro (un <button>) en vez del componente.
@@ -76,6 +81,7 @@ let keptHandlers: ((k: Key) => boolean)[] = []
 let keptRenders: (() => View)[] = []
 let keptPastes: ((text: string) => boolean)[] = []
 let keptFiles: ((files: PastedFile[]) => void)[] = []
+let keptAudio: ((event: AudioEvent) => void)[] = []
 let keptEvents: ((value: string) => void)[] = []
 
 /**
@@ -227,6 +233,7 @@ function run(target: rc<Instance>): void {
     inst.keyHandlers = []
     inst.pasteHandlers = []
     inst.fileHandlers = []
+    inst.audioHandlers = []
     inst.eventHandlers = []
     inst.ownFocus = false
     inst.animated = false
@@ -531,6 +538,13 @@ export function useFiles(handler: (files: PastedFile[]) => void): void {
     inst.fileHandlers.push(handler)
 }
 
+/** Recibe lo que cuenta la pantalla que está grabando: ver `listen`. */
+export function useAudio(handler: (event: AudioEvent) => void): void {
+    let inst: rc<Instance> = current()
+    if (never) { keptAudio.push(handler) }
+    inst.audioHandlers.push(handler)
+}
+
 /**
  * Hace enfocable el componente. `handler` recibe las teclas cuando tiene el
  * foco y devuelve true si las consumió. Devuelve si tiene el foco ahora.
@@ -637,7 +651,7 @@ function collectInstance(root: rc<Root>, inst: rc<Instance>, reachable: boolean)
         r.focusIds.push(inst.id)
         r.focusSlots.push(i)
     }
-    if (inst.keyNames.length > 0 || inst.pasteHandlers.length > 0 || inst.fileHandlers.length > 0) { r.keyIds.push(inst.id) }
+    if (inst.keyNames.length > 0 || inst.pasteHandlers.length > 0 || inst.fileHandlers.length > 0 || inst.audioHandlers.length > 0) { r.keyIds.push(inst.id) }
 }
 
 // Recorre lo que se ve, en el orden en que se ve: quién puede tener el foco,
@@ -803,6 +817,19 @@ export function dispatchFiles(root: rc<Root>, files: PastedFile[]): boolean {
         if (found !== undefined && found.fileHandlers.length > 0) {
             const handler = found.fileHandlers[0]
             handler(files)
+            return true
+        }
+    }
+    return false
+}
+
+/** Lo que cuenta una grabación, al primer useAudio que se vea. */
+export function dispatchAudio(root: rc<Root>, event: AudioEvent): boolean {
+    for (let i = 0; i < root.keyIds.length; i++) {
+        const found = instances.get(root.keyIds[i])
+        if (found !== undefined && found.audioHandlers.length > 0) {
+            const handler = found.audioHandlers[0]
+            handler(event)
             return true
         }
     }

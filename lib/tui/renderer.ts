@@ -20,10 +20,13 @@ import { drawSparkline, drawBarChart, drawColumnChart } from "./chart"
 import { drawBadge, drawPill, drawAlert } from "./label"
 
 function nowhere(path: string): void {}
+function deaf(action: string): boolean { return false }
 
 export class Terminal {
     leave: (code: number) => void
     travel: (path: string) => void = nowhere
+    hear: (action: string) => boolean = deaf
+    visit: (url: string) => boolean = deaf
 
     constructor(leave: (code: number) => void) {
         this.leave = leave
@@ -32,6 +35,8 @@ export class Terminal {
     surface(): string { return "tui" }
     quit(code: number): void { this.leave(code) }
     go(path: string): void { const travel = this.travel; travel(path) }
+    listen(action: string): boolean { const hear = this.hear; return hear(action) }
+    open(url: string): boolean { const visit = this.visit; return visit(url) }
 
     text(value: constRef<string>, style: constRef<TextStyle>): View { return drawText(value, style) }
     paragraph(props: constRef<ParagraphProps>, value: string): View { return drawParagraph(props, value) }

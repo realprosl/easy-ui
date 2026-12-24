@@ -4,4 +4,4 @@
 //   const problem = await attach("https://mi.servidor", clave, () => {})
 //   printError(problem)          // solo si no ha podido conectar
 
-export { attach } from "./lib/tui/attach"
+export { attach, useRecorder, sendAudio } from "./lib/tui/attach"

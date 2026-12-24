@@ -2,12 +2,16 @@
 // más, pintada aquí con caracteres. Por un WebSocket, en mensajes binarios:
 //
 //   del terminal   "k" + lo tecleado, tal cual          "s" + "columnas,filas"
-//   de aquí        "d" + lo que hay que escribir en él   "q": se acabó   "g" + ruta: sigue en esa
+//                  "a" + tipo + "\n" + texto, o el WAV con "done": lo que cuenta una grabación
+//   de aquí        "d" + lo que hay que escribir en él   "q": se acabó   "g" + ruta: sigue en esa   "l" + acción: ver `listen`
+//                  "u" + dirección: la abre en su navegador
 import { Socket } from "estatic:net"
 import { parseInt } from "estatic:number"
+import { spawnSync } from "estatic:child_process"
+import { writeFileSync } from "estatic:fs"
 import { isKey, KeyReader } from "../keys"
 import { View } from "../core/view"
-import { Root, openRoot, closeRoot, dispatchKey } from "../core/component"
+import { Root, AudioEvent, dispatchAudio, openRoot, closeRoot, dispatchKey } from "../core/component"
 import { update, inRoot } from "../core/engine"
 import { paint } from "../tui/paint"
 import { Terminal } from "../tui/renderer"
@@ -106,6 +110,27 @@ function typed(id: number, chunk: string): void {
     }
 }
 
+function heard(id: number, data: string): void {
+    const found = remotes.get(id)
+    const eol = data.indexOf("\n")
+    if (found === undefined || eol < 0) { return }
+    const r: rc<Remote> = found
+    if (r.root.length == 0) { return }
+    const kind = data.slice(0, eol)
+    let event: AudioEvent = { kind: kind, text: "", path: "" }
+    if (kind == "done") {
+        const made = spawnSync("mktemp", ["-t", "easy-ui-dictado-XXXXXX.wav"])
+        const path = made.stdout.trim()
+        const saved = made.status == 0 && writeFileSync(path, data.slice(eol + 1)).isOk()
+        event = saved ? { kind: "done", text: "", path: path } : { kind: "error", text: "no se puede guardar la grabación", path: "" }
+    } else if (kind == "listening" || kind == "level" || kind == "error") {
+        event = { kind: kind, text: data.slice(eol + 1, eol + 301), path: "" }
+    } else { return }
+    const root = r.root[0]
+    const given = event
+    inRoot(root, () => { dispatchAudio(root, given) })
+}
+
 function between(text: string, low: number, high: number): number { return Math.max(low, Math.min(high, parseInt(text))) }
 
 function resized(id: number, text: string): void {
@@ -130,6 +155,8 @@ export async function serveTerminal(socket: Socket, app: () => View, key: string
     const rows = parts.length == 2 ? between(parts[1], 5, 1000) : 24
     const terminal: Terminal = new Terminal((code: number): void => { leave(id) })
     terminal.travel = (path: string): void => { travel(id, path) }
+    terminal.visit = (url: string): boolean => { post(id, OP_BINARY, "u" + url); return true }
+    terminal.hear = (action: string): boolean => { if (action != "") { post(id, OP_BINARY, "l" + action) } return true }
     const root = openRoot(app, terminal, () => { present(id) }, columns, rows, false)
     r.root = [root]
     pump(id)
@@ -142,6 +169,7 @@ export async function serveTerminal(socket: Socket, app: () => View, key: string
             if (message.opcode == OP_CLOSE) { open = false }
             else if (message.opcode == OP_PING) { post(id, OP_PONG, message.data) }
             else if (message.data.startsWith("k")) { typed(id, message.data.slice(1)) }
+            else if (message.data.startsWith("a")) { heard(id, message.data.slice(1)) }
             else if (message.data.startsWith("s")) { resized(id, message.data.slice(1)) }
         }
         if (!open || frames.broken) { break }

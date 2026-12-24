@@ -16,7 +16,7 @@ import { jsonEscape } from "estatic:json"
 import { parseInt } from "estatic:number"
 import { makeKey, Key } from "../keys"
 import { View, settleFluid } from "../core/view"
-import { Root, PastedFile, openRoot, closeRoot, viewsOf, isCovered, dispatchFiles, focusOn, dispatchKey, dispatchShortcut, dispatchPaste, dispatchEvent, boundKeys, useDefaultRenderer } from "../core/component"
+import { Root, PastedFile, AudioEvent, dispatchAudio, openRoot, closeRoot, viewsOf, isCovered, dispatchFiles, focusOn, dispatchKey, dispatchShortcut, dispatchPaste, dispatchEvent, boundKeys, useDefaultRenderer } from "../core/component"
 import { update, inRoot, startLoop } from "../core/engine"
 import { Browser } from "./renderer"
 import { markup } from "./markup"
@@ -262,6 +262,7 @@ function attend(session: rc<Session>, message: string): void {
     if (kind == "shortcut") { inRoot(root, () => { dispatchShortcut(root, keyFrom(value)) }) }
     if (kind == "part") { takePart(s, target, value); return }
     if (kind == "files") { finishUpload(s, target, value); return }
+    if (kind == "audio") { heardAudio(s, target, value); return }
     if (kind == "paste") {
         const id = s.id
         inRoot(root, () => { if (!dispatchPaste(root, value)) { insertLater(id, value) } })
@@ -312,6 +313,27 @@ function takePart(session: rc<Session>, key: string, value: string): void {
     const written = appendFileSync(partPath(s.id, key), p[2])
     s.parts.set(key, written.isOk() ? have + 1 : -1)
     s.uploaded = s.uploaded + p[2].length
+}
+
+// "tipo\ntexto" de una grabación; con "done", el sonido ha subido antes como un archivo.
+function heardAudio(session: rc<Session>, upload: string, value: string): void {
+    let s: rc<Session> = session
+    const eol = value.indexOf("\n")
+    const kind = eol < 0 ? value : value.slice(0, eol)
+    let event: AudioEvent = { kind: kind, text: eol < 0 ? "" : value.slice(eol + 1, eol + 301), path: "" }
+    if (kind == "done") {
+        const key = upload + ".0"
+        const source = partPath(s.id, key)
+        const target = uploadsFolder() + "/dictado-" + numberToString(nextFile) + ".wav"
+        nextFile = nextFile + 1
+        const complete = (s.parts.get(key) ?? 0) > 0 && spawnSync("/bin/sh", ["-c", "base64 -d < \"$1\" > \"$2\"", "sh", source, target]).status == 0
+        rmSync(source)
+        s.parts.delete(key)
+        event = complete ? { kind: "done", text: "", path: target } : { kind: "error", text: "la grabación no ha llegado entera", path: "" }
+    } else if (kind != "listening" && kind != "level" && kind != "error") { return }
+    const root = s.root[0]
+    const given = event
+    inRoot(root, () => { dispatchAudio(root, given) })
 }
 
 // Fin de una subida: "índice\tnombre" por archivo ("x" si no se pudo leer). Decodifica los
@@ -422,6 +444,8 @@ async function openEvents(socket: Socket, asked: Asked): Promise<void> {
     const size = queryOf(asked.query, "size").split(",")
     const browser: Browser = new Browser((code: number): void => { leave(id) })
     browser.travel = (path: string): void => { post(session, "{\"go\":" + quoted(path) + "}") }
+    browser.visit = (url: string): boolean => { post(session, "{\"open\":" + quoted(url) + "}"); return true }
+    browser.hear = (action: string): boolean => { if (action != "") { post(session, "{\"listen\":" + quoted(action) + "}") } return true }
     const root = openRoot(application[0], browser, () => { present(id) }, 80, 24, true)
     if (size.length == 2) { setSize(root, size) }
     s.root = [root]
